@@ -399,6 +399,9 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
         const image = new Image();
         image.src = shape.dataUrl;
         const renderImage = () => {
+            // IMPORTANT: Save context before complex operations
+            ctx.save();
+            
             // Apply fill color before drawing the (stroked) image
             if (shape.fillColor && shape.fillColor !== 'transparent') {
                 ctx.fillStyle = shape.fillColor;
@@ -413,6 +416,9 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
             ctx.fillRect(shape.x, shape.y, shape.width, shape.height);
             ctx.globalCompositeOperation = 'destination-in';
             ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
+            
+            // IMPORTANT: Restore context to avoid breaking subsequent draws
+            ctx.restore();
         }
         if (image.complete) {
             renderImage();
