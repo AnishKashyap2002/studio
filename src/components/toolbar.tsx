@@ -1,0 +1,207 @@
+'use client';
+
+import {
+  MousePointer,
+  Pencil,
+  Trash2,
+  Download,
+  Save,
+  Upload,
+  Palette,
+  Sparkles,
+  Loader,
+  Circle,
+  RectangleHorizontal,
+  Triangle,
+} from 'lucide-react';
+import type { ChangeEvent } from 'react';
+import type { Tool, DrawingSettings, Shape, RefineType } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Slider } from '@/components/ui/slider';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Logo } from './icons';
+
+interface ToolbarProps {
+  tool: Tool;
+  onToolChange: (tool: Tool) => void;
+  settings: DrawingSettings;
+  onSettingsChange: (settings: DrawingSettings) => void;
+  onExport: () => void;
+  onSave: () => void;
+  onLoad: (e: ChangeEvent<HTMLInputElement>) => void;
+  onClear: () => void;
+  onRefine: (refineType: RefineType) => void;
+  isRefining: boolean;
+  selectedShape: Shape | null;
+}
+
+export function Toolbar({
+  tool,
+  onToolChange,
+  settings,
+  onSettingsChange,
+  onExport,
+  onSave,
+  onLoad,
+  onClear,
+  onRefine,
+  isRefining,
+  selectedShape,
+}: ToolbarProps) {
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleLoadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const isRefinable = selectedShape?.type === 'freehand';
+
+  return (
+    <aside className="w-64 flex flex-col bg-card border-r p-2 gap-4 shadow-md">
+      <div className="flex items-center gap-2 p-2">
+        <Logo className="w-8 h-8 text-primary" />
+        <h1 className="text-xl font-bold tracking-tight">ShapeShifter</h1>
+      </div>
+      <Separator />
+
+      <div className="px-2">
+        <Label className="text-xs text-muted-foreground">Tools</Label>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <ToolbarButton tooltip="Select (V)" isActive={tool === 'select'} onClick={() => onToolChange('select')}>
+            <MousePointer className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Pencil (P)" isActive={tool === 'pencil'} onClick={() => onToolChange('pencil')}>
+            <Pencil className="w-5 h-5" />
+          </ToolbarButton>
+        </div>
+      </div>
+      
+      <Separator />
+
+      <div className="flex flex-col gap-4 px-2">
+        <Label className="text-xs text-muted-foreground">Styling</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="stroke-color" className="text-sm">Stroke</Label>
+          <ColorPicker
+            color={settings.strokeColor}
+            onChange={(color) => onSettingsChange({ ...settings, strokeColor: color })}
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="stroke-width" className="text-sm">Stroke Width</Label>
+          <div className="flex items-center gap-2 mt-2">
+            <Slider
+              id="stroke-width"
+              min={1}
+              max={50}
+              step={1}
+              value={[settings.strokeWidth]}
+              onValueChange={(value) => onSettingsChange({ ...settings, strokeWidth: value[0] })}
+            />
+            <span className="text-sm font-mono w-8 text-center">{settings.strokeWidth}</span>
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="flex flex-col gap-3 px-2">
+        <Label className="text-xs text-muted-foreground">AI Actions</Label>
+         <Select onValueChange={(value: RefineType) => onRefine(value)} disabled={!isRefinable || isRefining}>
+            <SelectTrigger>
+                <SelectValue placeholder="Refine to..." />
+            </SelectTrigger>
+            <SelectContent>
+                <SelectItem value="circle"><div className="flex items-center gap-2"><Circle className="w-4 h-4" />Circle</div></SelectItem>
+                <SelectItem value="square"><div className="flex items-center gap-2"><RectangleHorizontal className="w-4 h-4" />Square</div></SelectItem>
+                <SelectItem value="triangle"><div className="flex items-center gap-2"><Triangle className="w-4 h-4" />Triangle</div></SelectItem>
+            </SelectContent>
+        </Select>
+        <Button onClick={() => {}} disabled={!isRefinable || isRefining} className="w-full">
+          {isRefining ? <Loader className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
+          <span className="ml-2">{isRefining ? 'Refining...' : 'Refine Selected'}</span>
+        </Button>
+      </div>
+
+      <div className="mt-auto">
+        <Separator />
+        <div className="grid grid-cols-2 gap-2 p-2 pt-4">
+          <ToolbarButton tooltip="Save" onClick={onSave}>
+            <Save className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Load" onClick={handleLoadClick}>
+            <Upload className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Export PNG" onClick={onExport}>
+            <Download className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Clear Canvas" onClick={onClear}>
+            <Trash2 className="w-5 h-5" />
+          </ToolbarButton>
+          <input type="file" ref={fileInputRef} onChange={onLoad} accept=".json" className="hidden" />
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function ToolbarButton({ tooltip, isActive, children, ...props }: any) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant={isActive ? 'secondary' : 'ghost'} size="icon" {...props}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="right">
+        <p>{tooltip}</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function ColorPicker({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  const colors = [
+    '#000000', '#FFFFFF', '#FF3B30', '#FF9500', '#FFCC00', '#4CD964', '#5AC8FA', '#007AFF', '#5856D6',
+  ];
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="icon" className="w-8 h-8">
+          <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: color }} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-2">
+        <div className="grid grid-cols-5 gap-1">
+          {colors.map((c) => (
+            <Button
+              key={c}
+              variant="outline"
+              size="icon"
+              className="w-8 h-8"
+              onClick={() => onChange(c)}
+            >
+              <div
+                className={`w-5 h-5 rounded-full border ${color === c ? 'ring-2 ring-primary ring-offset-2' : ''}`}
+                style={{ backgroundColor: c }}
+              />
+            </Button>
+          ))}
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-8 h-8 p-0 border-none bg-transparent cursor-pointer"
+            style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
