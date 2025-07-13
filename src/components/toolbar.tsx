@@ -33,7 +33,7 @@ interface ToolbarProps {
   tool: Tool;
   onToolChange: (tool: Tool) => void;
   settings: DrawingSettings;
-  onSettingsChange: (settings: DrawingSettings) => void;
+  onSettingsChange: (settings: Partial<DrawingSettings>) => void;
   onExport: () => void;
   onSave: () => void;
   onLoad: (e: ChangeEvent<HTMLInputElement>) => void;
@@ -63,6 +63,15 @@ export function Toolbar({
   };
 
   const isRefinable = selectedShape?.type === 'freehand';
+
+  // Use selected shape's settings if available, otherwise global settings
+  const currentSettings = {
+    strokeColor: selectedShape?.strokeColor ?? settings.strokeColor,
+    fillColor: selectedShape?.fillColor ?? settings.fillColor,
+    strokeWidth: selectedShape?.strokeWidth ?? settings.strokeWidth,
+    strokeStyle: selectedShape?.strokeStyle ?? settings.strokeStyle,
+  };
+
 
   return (
     <aside className="w-64 flex flex-col bg-card border-r p-2 gap-4 shadow-md overflow-y-auto">
@@ -112,16 +121,16 @@ export function Toolbar({
         <div className="flex items-center justify-between">
           <Label htmlFor="stroke-color" className="text-sm">Stroke</Label>
           <ColorPicker
-            color={settings.strokeColor}
-            onChange={(color) => onSettingsChange({ ...settings, strokeColor: color })}
+            color={currentSettings.strokeColor}
+            onChange={(color) => onSettingsChange({ strokeColor: color })}
           />
         </div>
 
         <div className="flex items-center justify-between">
           <Label htmlFor="fill-color" className="text-sm">Fill</Label>
           <ColorPicker
-            color={settings.fillColor}
-            onChange={(color) => onSettingsChange({ ...settings, fillColor: color })}
+            color={currentSettings.fillColor}
+            onChange={(color) => onSettingsChange({ fillColor: color })}
           />
         </div>
 
@@ -133,10 +142,10 @@ export function Toolbar({
               min={1}
               max={50}
               step={1}
-              value={[settings.strokeWidth]}
-              onValueChange={(value) => onSettingsChange({ ...settings, strokeWidth: value[0] })}
+              value={[currentSettings.strokeWidth]}
+              onValueChange={(value) => onSettingsChange({ strokeWidth: value[0] })}
             />
-            <span className="text-sm font-mono w-8 text-center">{settings.strokeWidth}</span>
+            <span className="text-sm font-mono w-8 text-center">{currentSettings.strokeWidth}</span>
           </div>
         </div>
       </div>
@@ -218,7 +227,7 @@ function ColorPicker({ color, onChange }: { color: string; onChange: (color: str
           ))}
           <input
             type="color"
-            value={color}
+            value={color === 'transparent' ? '#ffffff' : color}
             onChange={(e) => onChange(e.target.value)}
             className="w-8 h-8 p-0 border-none bg-transparent cursor-pointer"
             style={{ WebkitAppearance: 'none', MozAppearance: 'none', appearance: 'none' }}

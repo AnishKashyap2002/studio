@@ -41,10 +41,12 @@ const refineShapePrompt = ai.definePrompt({
   prompt: `You are an AI model specializing in identifying and refining rough hand-drawn shapes into precise digital shapes.
 
 You will receive a data URI of a rough shape drawn by the user. Your task is to:
-1. Identify the shape from the following categories: 'circle', 'square', 'triangle', 'rectangle', 'line', 'arrow'.
+1. Carefully analyze the image and identify the most likely geometric shape from the following strict categories: 'circle', 'square', 'triangle', 'rectangle', 'line', 'arrow'.
 2. Generate a refined, clean version of the identified shape as a data URI.
-3. The generated shape should have a transparent background and a solid black stroke.
-4. Ensure the output is a cleaner, more precise representation of the original rough shape.
+3. The generated shape must have a transparent background and a solid black stroke. Do not add any fill color.
+4. Ensure the output is a cleaner, more precise representation of the user's drawing.
+
+Analyze the user's drawing and determine the best fit from the provided categories.
 
 Rough Shape: {{media url=roughShapeDataUri}}
 `,

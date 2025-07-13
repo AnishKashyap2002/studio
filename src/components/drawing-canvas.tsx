@@ -29,6 +29,7 @@ const DrawingCanvas = forwardRef<
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
+      textInputRef.current.select();
     }
   }, [textInput.visible]);
   
@@ -67,6 +68,38 @@ const DrawingCanvas = forwardRef<
     };
   };
 
+  const startTextEditing = (shape: Shape, initialText: string = 'Text') => {
+    if (shape.type === 'text' || shape.parentId) { // It's a text shape itself or attached text
+      setTextInput({
+        visible: true,
+        x: shape.x,
+        y: shape.y,
+        value: shape.text || '',
+        shapeId: shape.id,
+      });
+    } else { // It's a geometric shape, add text to it
+      const newTextShape: Shape = {
+        id: uuidv4(),
+        type: 'text',
+        text: initialText,
+        x: shape.x + shape.width / 2,
+        y: shape.y + shape.height / 2,
+        width: 0, height: 0, // Will be calculated
+        ...settings,
+        parentId: shape.id,
+        fillColor: 'transparent' // Text should not obscure parent shape
+      };
+      onShapesChange(prev => [...prev, newTextShape]);
+      setTextInput({
+        visible: true,
+        x: newTextShape.x,
+        y: newTextShape.y,
+        value: newTextShape.text || '',
+        shapeId: newTextShape.id,
+      });
+    }
+  }
+
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     interactionRef.current.startPoint = pos;
@@ -84,18 +117,26 @@ const DrawingCanvas = forwardRef<
       interactionRef.current.action = 'erasing';
       eraseShapesAt(pos);
     } else if (tool === 'text') {
-        const newShape: Shape = {
-            id: uuidv4(),
-            type: 'text',
-            text: 'Text',
-            x: pos.x,
-            y: pos.y,
-            width: 100, 
-            height: 20,
-            ...settings
-        };
-        onShapesChange(prev => [...prev, newShape]);
-        onSelectShape(newShape.id);
+        const clickedShape = findClickedShape(pos);
+        if (clickedShape && clickedShape.type !== 'text') {
+           // Add text to an existing shape
+           startTextEditing(clickedShape, 'Text');
+        } else {
+            // Create a new independent text shape
+            const newShape: Shape = {
+                id: uuidv4(),
+                type: 'text',
+                text: 'Text',
+                x: pos.x,
+                y: pos.y,
+                width: 100, 
+                height: 20,
+                ...settings
+            };
+            onShapesChange(prev => [...prev, newShape]);
+            onSelectShape(newShape.id);
+            startTextEditing(newShape, 'Text');
+        }
         onSetIsDrawing(false);
     } else {
       interactionRef.current.action = 'drawing';
@@ -164,19 +205,36 @@ const DrawingCanvas = forwardRef<
                 y: p.y + dy
             }));
         }
-        onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : s));
+        
+        // Drag associated text shape
+        const associatedText = shapes.find(s => s.parentId === originalShape.id);
+        if (associatedText) {
+            const updatedText = { ...associatedText, x: associatedText.x + dx, y: associatedText.y + dy };
+            onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : (s.id === updatedText.id ? updatedText : s)));
+        } else {
+            onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : s));
+        }
     } else if (interactionRef.current.action === 'erasing') {
         eraseShapesAt(pos);
     }
   };
   
   const eraseShapesAt = (pos: Point) => {
-    const shapesToKeep = shapes.filter(shape => {
-      return !(pos.x >= shape.x && pos.x <= shape.x + shape.width &&
-             pos.y >= shape.y && pos.y <= shape.y + shape.height)
+    const shapesToErase = new Set<string>();
+    shapes.forEach(shape => {
+      if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
+          pos.y >= shape.y && pos.y <= shape.y + shape.height) {
+        shapesToErase.add(shape.id);
+        // If we erase a parent, erase its text too
+        const childText = shapes.find(s => s.parentId === shape.id);
+        if (childText) {
+          shapesToErase.add(childText.id);
+        }
+      }
     });
-    if (shapesToKeep.length < shapes.length) {
-      onShapesChange(shapesToKeep);
+
+    if (shapesToErase.size > 0) {
+      onShapesChange(prev => prev.filter(s => !shapesToErase.has(s.id)));
     }
   }
 
@@ -199,14 +257,8 @@ const DrawingCanvas = forwardRef<
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     const clickedShape = findClickedShape(pos);
-    if (clickedShape && clickedShape.type === 'text') {
-      setTextInput({
-        visible: true,
-        x: clickedShape.x,
-        y: clickedShape.y,
-        value: clickedShape.text || '',
-        shapeId: clickedShape.id,
-      });
+    if (clickedShape) {
+      startTextEditing(clickedShape, clickedShape.text || 'Text');
     }
   };
 
@@ -214,7 +266,7 @@ const DrawingCanvas = forwardRef<
     setTextInput({ ...textInput, value: e.target.value });
   };
   
-  const handleTextBlur = () => {
+  const finalizeText = () => {
     if (textInput.visible) {
         onShapesChange(prev => prev.map(s => {
             if (s.id === textInput.shapeId) {
@@ -222,8 +274,23 @@ const DrawingCanvas = forwardRef<
                 const ctx = canvas?.getContext('2d');
                 if (ctx) {
                     ctx.font = '16px sans-serif';
-                    const metrics = ctx.measureText(textInput.value);
-                    return { ...s, text: textInput.value, width: metrics.width, height: 20 };
+                    const lines = textInput.value.split('\n');
+                    const metrics = lines.map(line => ctx.measureText(line));
+                    const width = Math.max(...metrics.map(m => m.width));
+                    const height = lines.length * 20;
+
+                    let newX = s.x;
+                    let newY = s.y;
+                    // Center the text block if it's attached to a parent
+                    if (s.parentId) {
+                        const parent = prev.find(p => p.id === s.parentId);
+                        if (parent) {
+                            newX = parent.x + (parent.width / 2) - (width / 2);
+                            newY = parent.y + (parent.height / 2) - (height / 2);
+                        }
+                    }
+                    
+                    return { ...s, text: textInput.value, width, height, x: newX, y: newY };
                 }
             }
             return s;
@@ -231,10 +298,28 @@ const DrawingCanvas = forwardRef<
         setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
     }
   };
+  
+  const handleTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          finalizeText();
+      }
+  }
 
   const findClickedShape = (pos: Point): Shape | null => {
+    // Check for text shapes first, as they might be on top
+    const textShapes = shapes.filter(s => s.type === 'text');
+    for (let i = textShapes.length - 1; i >= 0; i--) {
+        const shape = textShapes[i];
+        if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
+            pos.y >= shape.y && pos.y <= shape.y + shape.height) {
+            return shape;
+        }
+    }
+    // Then check other shapes
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
+      if (shape.type === 'text') continue; // Already checked
       if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
           pos.y >= shape.y && pos.y <= shape.y + shape.height) {
         return shape;
@@ -260,7 +345,8 @@ const DrawingCanvas = forwardRef<
           ref={textInputRef}
           value={textInput.value}
           onChange={handleTextChange}
-          onBlur={handleTextBlur}
+          onBlur={finalizeText}
+          onKeyDown={handleTextKeyDown}
           style={{
             position: 'absolute',
             left: textInput.x,
@@ -268,6 +354,7 @@ const DrawingCanvas = forwardRef<
             border: '1px solid #ccc',
             background: 'white',
             zIndex: 100,
+            fontFamily: 'sans-serif',
             fontSize: '16px',
             lineHeight: '20px',
             height: 'auto',
@@ -275,7 +362,8 @@ const DrawingCanvas = forwardRef<
             width: 'auto',
             minWidth: '100px',
             resize: 'none',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            whiteSpace: 'pre'
           }}
         />
       )}
@@ -310,16 +398,26 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       if (shape.dataUrl) {
         const image = new Image();
         image.src = shape.dataUrl;
-        if (image.complete) {
+        const renderImage = () => {
+            // Apply fill color before drawing the (stroked) image
+            if (shape.fillColor && shape.fillColor !== 'transparent') {
+                ctx.fillStyle = shape.fillColor;
+                ctx.fillRect(shape.x, shape.y, shape.width, shape.height);
+            }
+            // The AI generates a black-stroked image. We can tint it.
+            // This is a simple tinting method.
+            ctx.globalCompositeOperation = 'source-atop';
             ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.fillStyle = shape.strokeColor;
+            ctx.fillRect(shape.x, shape.y, shape.width, shape.height);
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
+        }
+        if (image.complete) {
+            renderImage();
         } else {
-            image.onload = () => {
-                try {
-                  ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
-                } catch(e) {
-                  console.error("Error drawing refined image", e);
-                }
-            };
+            image.onload = renderImage;
         }
       }
       break;
@@ -362,7 +460,10 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       ctx.font = '16px sans-serif';
       ctx.fillStyle = shape.strokeColor; // Text color from stroke color
       if (shape.text) {
-          ctx.fillText(shape.text, shape.x, shape.y + 16);
+          const lines = shape.text.split('\n');
+          lines.forEach((line, i) => {
+              ctx.fillText(line, shape.x, shape.y + (i * 20));
+          });
       }
       break;
   }

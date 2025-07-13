@@ -29,6 +29,19 @@ export default function Home() {
     setShapes(newShapes);
   }, []);
 
+  const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
+    const newFullSettings = { ...settings, ...newSettings };
+    setSettings(newFullSettings);
+
+    if (selectedShapeId) {
+      setShapes(prevShapes => 
+        prevShapes.map(shape => 
+          shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
+        )
+      );
+    }
+  };
+
   const clearCanvas = () => {
     setShapes([]);
     setSelectedShapeId(null);
@@ -129,22 +142,29 @@ export default function Home() {
       // Create a temporary canvas to get data URI of the single shape
       const tempCanvas = document.createElement('canvas');
       const boundingBox = getBoundingBox(selectedShape.points);
-      tempCanvas.width = boundingBox.maxX - boundingBox.minX;
-      tempCanvas.height = boundingBox.maxY - boundingBox.minY;
+      const padding = 20; // Add padding to avoid clipping
+      tempCanvas.width = boundingBox.maxX - boundingBox.minX + padding * 2;
+      tempCanvas.height = boundingBox.maxY - boundingBox.minY + padding * 2;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
-      ctx.strokeStyle = selectedShape.strokeColor;
-      ctx.lineWidth = selectedShape.strokeWidth;
+      // Make background transparent for the AI
+      ctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+      
+      ctx.strokeStyle = '#000000'; // Always use black for consistency
+      ctx.lineWidth = 5; // Use a thicker line for better recognition
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
       ctx.beginPath();
-      // Normalize points to top-left of the bounding box
-      ctx.moveTo(selectedShape.points[0].x - boundingBox.minX, selectedShape.points[0].y - boundingBox.minY);
+      // Normalize points to top-left of the bounding box + padding
+      ctx.moveTo(selectedShape.points[0].x - boundingBox.minX + padding, selectedShape.points[0].y - boundingBox.minY + padding);
       for (let i = 1; i < selectedShape.points.length; i++) {
-        ctx.lineTo(selectedShape.points[i].x - boundingBox.minX, selectedShape.points[i].y - boundingBox.minY);
+        ctx.lineTo(selectedShape.points[i].x - boundingBox.minX + padding, selectedShape.points[i].y - boundingBox.minY + padding);
       }
       ctx.stroke();
 
-      const roughShapeDataUri = tempCanvas.toDataURL();
+      const roughShapeDataUri = tempCanvas.toDataURL('image/png');
       
       const result = await refineShape({ roughShapeDataUri });
 
@@ -155,6 +175,9 @@ export default function Home() {
           shapeType: result.identifiedShape,
           dataUrl: result.refinedShapeDataUri,
           points: undefined,
+          // Preserve original colors
+          strokeColor: selectedShape.strokeColor,
+          fillColor: selectedShape.fillColor,
         };
         setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${result.identifiedShape}.` });
@@ -188,7 +211,7 @@ export default function Home() {
             tool={tool}
             onToolChange={setTool}
             settings={settings}
-            onSettingsChange={setSettings}
+            onSettingsChange={handleSettingsChange}
             onExport={handleExport}
             onSave={handleSave}
             onLoad={handleLoad}
