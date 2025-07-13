@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import type { Shape, Tool, DrawingSettings, RefineType } from '@/lib/types';
+import type { Shape, Tool, DrawingSettings } from '@/lib/types';
 import { Toolbar } from '@/components/toolbar';
 import { DrawingCanvas } from '@/components/drawing-canvas';
 import { refineShape } from '@/ai/flows/refine-shape';
@@ -11,7 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 export default function Home() {
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
-  const [tool, setTool] = useState<Tool>('pencil');
+  const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
   const [isRefining, setIsRefining] = useState(false);
 
@@ -111,7 +111,7 @@ export default function Home() {
     event.target.value = '';
   };
   
-  const handleRefine = async (refineType: RefineType) => {
+  const handleRefine = async () => {
     if (!selectedShapeId) {
       toast({ variant: 'destructive', title: 'No shape selected', description: 'Please select a freehand shape to refine.' });
       return;
@@ -128,8 +128,9 @@ export default function Home() {
     try {
       // Create a temporary canvas to get data URI of the single shape
       const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = selectedShape.width;
-      tempCanvas.height = selectedShape.height;
+      const boundingBox = getBoundingBox(selectedShape.points);
+      tempCanvas.width = boundingBox.maxX - boundingBox.minX;
+      tempCanvas.height = boundingBox.maxY - boundingBox.minY;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
@@ -137,25 +138,26 @@ export default function Home() {
       ctx.lineWidth = selectedShape.strokeWidth;
       ctx.beginPath();
       // Normalize points to top-left of the bounding box
-      ctx.moveTo(selectedShape.points[0].x - selectedShape.x, selectedShape.points[0].y - selectedShape.y);
+      ctx.moveTo(selectedShape.points[0].x - boundingBox.minX, selectedShape.points[0].y - boundingBox.minY);
       for (let i = 1; i < selectedShape.points.length; i++) {
-        ctx.lineTo(selectedShape.points[i].x - selectedShape.x, selectedShape.points[i].y - selectedShape.y);
+        ctx.lineTo(selectedShape.points[i].x - boundingBox.minX, selectedShape.points[i].y - boundingBox.minY);
       }
       ctx.stroke();
 
       const roughShapeDataUri = tempCanvas.toDataURL();
       
-      const result = await refineShape({ roughShapeDataUri, shapeType: refineType });
+      const result = await refineShape({ roughShapeDataUri });
 
       if (result.refinedShapeDataUri) {
         const newShape: Shape = {
           ...selectedShape,
           type: 'refined',
+          shapeType: result.identifiedShape,
           dataUrl: result.refinedShapeDataUri,
           points: undefined,
         };
         setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
-        toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${refineType}.` });
+        toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${result.identifiedShape}.` });
       } else {
          throw new Error('AI did not return a refined shape.');
       }
@@ -167,6 +169,16 @@ export default function Home() {
     }
   };
 
+  const getBoundingBox = (points: {x: number, y: number}[]) => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    points.forEach(p => {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+    });
+    return { minX, minY, maxX, maxY };
+  };
 
   return (
     <TooltipProvider>

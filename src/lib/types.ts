@@ -3,17 +3,19 @@ export type Point = {
   y: number;
 };
 
-export type Tool = 'select' | 'pencil';
+export type Tool = 'select' | 'pencil' | 'eraser' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text';
 
-export type ShapeType = 'freehand' | 'refined';
+export type ShapeType = 'freehand' | 'refined' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text';
+export type RefineType = 'circle' | 'square' | 'triangle' | 'rectangle' | 'line' | 'arrow';
 
-export type RefineType = 'circle' | 'square' | 'triangle';
 
 export type Shape = {
   id: string;
   type: ShapeType;
+  shapeType?: RefineType;
   points?: Point[];
   dataUrl?: string;
+  text?: string;
   x: number;
   y: number;
   width: number;

@@ -1,5 +1,7 @@
 'use client';
 
+import React from "react"
+
 import {
   MousePointer,
   Pencil,
@@ -7,22 +9,24 @@ import {
   Download,
   Save,
   Upload,
-  Palette,
   Sparkles,
   Loader,
   Circle,
   RectangleHorizontal,
   Triangle,
+  Eraser,
+  Minus,
+  ArrowRight,
+  Type
 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
-import type { Tool, DrawingSettings, Shape, RefineType } from '@/lib/types';
+import type { Tool, DrawingSettings, Shape } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Logo } from './icons';
 
 interface ToolbarProps {
@@ -34,7 +38,7 @@ interface ToolbarProps {
   onSave: () => void;
   onLoad: (e: ChangeEvent<HTMLInputElement>) => void;
   onClear: () => void;
-  onRefine: (refineType: RefineType) => void;
+  onRefine: () => void;
   isRefining: boolean;
   selectedShape: Shape | null;
 }
@@ -61,7 +65,7 @@ export function Toolbar({
   const isRefinable = selectedShape?.type === 'freehand';
 
   return (
-    <aside className="w-64 flex flex-col bg-card border-r p-2 gap-4 shadow-md">
+    <aside className="w-64 flex flex-col bg-card border-r p-2 gap-4 shadow-md overflow-y-auto">
       <div className="flex items-center gap-2 p-2">
         <Logo className="w-8 h-8 text-primary" />
         <h1 className="text-xl font-bold tracking-tight">ShapeShifter</h1>
@@ -70,12 +74,33 @@ export function Toolbar({
 
       <div className="px-2">
         <Label className="text-xs text-muted-foreground">Tools</Label>
-        <div className="grid grid-cols-2 gap-2 mt-2">
+        <div className="grid grid-cols-3 gap-2 mt-2">
           <ToolbarButton tooltip="Select (V)" isActive={tool === 'select'} onClick={() => onToolChange('select')}>
             <MousePointer className="w-5 h-5" />
           </ToolbarButton>
           <ToolbarButton tooltip="Pencil (P)" isActive={tool === 'pencil'} onClick={() => onToolChange('pencil')}>
             <Pencil className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Eraser (E)" isActive={tool === 'eraser'} onClick={() => onToolChange('eraser')}>
+            <Eraser className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Rectangle (R)" isActive={tool === 'rectangle'} onClick={() => onToolChange('rectangle')}>
+            <RectangleHorizontal className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Circle (C)" isActive={tool === 'circle'} onClick={() => onToolChange('circle')}>
+            <Circle className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Triangle" isActive={tool === 'triangle'} onClick={() => onToolChange('triangle')}>
+            <Triangle className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Line" isActive={tool === 'line'} onClick={() => onToolChange('line')}>
+            <Minus className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Arrow" isActive={tool === 'arrow'} onClick={() => onToolChange('arrow')}>
+            <ArrowRight className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Text (T)" isActive={tool === 'text'} onClick={() => onToolChange('text')}>
+            <Type className="w-5 h-5" />
           </ToolbarButton>
         </div>
       </div>
@@ -89,6 +114,14 @@ export function Toolbar({
           <ColorPicker
             color={settings.strokeColor}
             onChange={(color) => onSettingsChange({ ...settings, strokeColor: color })}
+          />
+        </div>
+
+        <div className="flex items-center justify-between">
+          <Label htmlFor="fill-color" className="text-sm">Fill</Label>
+          <ColorPicker
+            color={settings.fillColor}
+            onChange={(color) => onSettingsChange({ ...settings, fillColor: color })}
           />
         </div>
 
@@ -112,19 +145,9 @@ export function Toolbar({
 
       <div className="flex flex-col gap-3 px-2">
         <Label className="text-xs text-muted-foreground">AI Actions</Label>
-         <Select onValueChange={(value: RefineType) => onRefine(value)} disabled={!isRefinable || isRefining}>
-            <SelectTrigger>
-                <SelectValue placeholder="Refine to..." />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value="circle"><div className="flex items-center gap-2"><Circle className="w-4 h-4" />Circle</div></SelectItem>
-                <SelectItem value="square"><div className="flex items-center gap-2"><RectangleHorizontal className="w-4 h-4" />Square</div></SelectItem>
-                <SelectItem value="triangle"><div className="flex items-center gap-2"><Triangle className="w-4 h-4" />Triangle</div></SelectItem>
-            </SelectContent>
-        </Select>
-        <Button onClick={() => {}} disabled={!isRefinable || isRefining} className="w-full">
+        <Button onClick={onRefine} disabled={!isRefinable || isRefining} className="w-full">
           {isRefining ? <Loader className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
-          <span className="ml-2">{isRefining ? 'Refining...' : 'Refine Selected'}</span>
+          <span className="ml-2">{isRefining ? 'Refining...' : 'Auto-Refine Selected'}</span>
         </Button>
       </div>
 
@@ -167,14 +190,14 @@ function ToolbarButton({ tooltip, isActive, children, ...props }: any) {
 
 function ColorPicker({ color, onChange }: { color: string; onChange: (color: string) => void }) {
   const colors = [
-    '#000000', '#FFFFFF', '#FF3B30', '#FF9500', '#FFCC00', '#4CD964', '#5AC8FA', '#007AFF', '#5856D6',
+    '#000000', 'transparent', '#FF3B30', '#FF9500', '#FFCC00', '#4CD964', '#5AC8FA', '#007AFF', '#5856D6',
   ];
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="icon" className="w-8 h-8">
-          <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: color }} />
+          <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: color === 'transparent' ? '#FFFFFF' : color, backgroundImage: color === 'transparent' ? `url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' stroke='%23D1D5DB' stroke-width='1' stroke-dasharray='2%2c 2' stroke-linecap='square'/%3e%3c/svg%3e")` : 'none' }} />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2">
@@ -189,7 +212,7 @@ function ColorPicker({ color, onChange }: { color: string; onChange: (color: str
             >
               <div
                 className={`w-5 h-5 rounded-full border ${color === c ? 'ring-2 ring-primary ring-offset-2' : ''}`}
-                style={{ backgroundColor: c }}
+                style={{ backgroundColor: c === 'transparent' ? '#FFFFFF' : c, backgroundImage: c === 'transparent' ? `url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' stroke='%23D1D5DB' stroke-width='1' stroke-dasharray='2%2c 2' stroke-linecap='square'/%3e%3c/svg%3e")` : 'none' }}
               />
             </Button>
           ))}
