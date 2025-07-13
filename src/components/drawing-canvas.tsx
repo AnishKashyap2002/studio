@@ -99,10 +99,11 @@ const DrawingCanvas = forwardRef<
         onSetIsDrawing(false);
     } else {
       interactionRef.current.action = 'drawing';
+      const shapeType = tool === 'pencil' ? 'freehand' : tool;
       const newShape: Shape = {
         id: uuidv4(),
-        type: tool,
-        points: tool === 'freehand' ? [pos] : undefined,
+        type: shapeType,
+        points: shapeType === 'freehand' ? [pos] : undefined,
         x: pos.x,
         y: pos.y,
         width: 0,
