@@ -15,7 +15,7 @@ const RefineShapeInputSchema = z.object({
   roughShapeDataUri: z
     .string()
     .describe(
-      "A data URI of the rough shape drawn by the user. The data URI must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
+      "A data URI of the rough shape drawn by the user. The data URI must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'"
     ),
 });
 export type RefineShapeInput = z.infer<typeof RefineShapeInputSchema>;
