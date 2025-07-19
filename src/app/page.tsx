@@ -1,12 +1,21 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import type { Shape, Tool, DrawingSettings, ShapeType } from '@/lib/types';
+import type { Shape, Tool, DrawingSettings, ShapeType, IdentifiedShape } from '@/lib/types';
 import { Toolbar } from '@/components/toolbar';
 import { DrawingCanvas } from '@/components/drawing-canvas';
-import { refineShape } from '@/ai/flows/refine-shape';
+import { predictShape } from '@/ai/tensorflow';
 import { useToast } from '@/hooks/use-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
+
+const identifiedShapes: IdentifiedShape[] = [
+  'rectangle',
+  'circle',
+  'square',
+  'triangle',
+  'line',
+  'arrow',
+];
 
 export default function Home() {
   const [shapes, setShapes] = useState<Shape[]>([]);
@@ -139,45 +148,40 @@ export default function Home() {
     setIsRefining(true);
     
     try {
-      // Create a temporary canvas to get data URI of the single shape
       const tempCanvas = document.createElement('canvas');
       const boundingBox = getBoundingBox(selectedShape.points);
-      const padding = 20; // Add padding to avoid clipping
+      const padding = 20;
       tempCanvas.width = boundingBox.maxX - boundingBox.minX + padding * 2;
       tempCanvas.height = boundingBox.maxY - boundingBox.minY + padding * 2;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
-      // Make background transparent for the AI
-      ctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
       
-      ctx.strokeStyle = '#000000'; // Always use black for consistency
-      ctx.lineWidth = 5; // Use a thicker line for better recognition
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 10; // Use a thicker line for better recognition
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
       ctx.beginPath();
-      // Normalize points to top-left of the bounding box + padding
       ctx.moveTo(selectedShape.points[0].x - boundingBox.minX + padding, selectedShape.points[0].y - boundingBox.minY + padding);
       for (let i = 1; i < selectedShape.points.length; i++) {
         ctx.lineTo(selectedShape.points[i].x - boundingBox.minX + padding, selectedShape.points[i].y - boundingBox.minY + padding);
       }
       ctx.stroke();
 
-      const roughShapeDataUri = tempCanvas.toDataURL('image/png');
+      const prediction = await predictShape(tempCanvas);
       
-      const result = await refineShape({ roughShapeDataUri });
-
-      if (result.identifiedShape) {
+      if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
         const newShape: Shape = {
           ...selectedShape,
-          type: result.identifiedShape as ShapeType,
-          // Preserve original bounding box and colors
+          type: prediction as ShapeType,
           x: selectedShape.x,
           y: selectedShape.y,
           width: selectedShape.width,
           height: selectedShape.height,
-          points: (result.identifiedShape === 'line' || result.identifiedShape === 'arrow') ? [
+          points: (prediction === 'line' || prediction === 'arrow') ? [
             { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
             { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
           ] : undefined,
@@ -185,13 +189,13 @@ export default function Home() {
           fillColor: selectedShape.fillColor,
         };
         setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
-        toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${result.identifiedShape}.` });
+        toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${prediction}.` });
       } else {
-         throw new Error('AI did not return an identified shape.');
+         throw new Error('AI did not return a valid shape.');
       }
     } catch (error) {
       console.error('Refinement failed:', error);
-      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'The AI could not process your shape. Please try again.' });
+      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'The model could not identify your shape. Please try drawing it more clearly.' });
     } finally {
       setIsRefining(false);
     }
