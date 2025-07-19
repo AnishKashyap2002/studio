@@ -42,7 +42,7 @@ const refineSingleShapeFlow = ai.defineFlow(
     inputSchema: RefineShapeInputSchema,
     outputSchema: RefineShapeOutputSchema,
   },
-  async (input) => {
+  async ({imageDataUri}) => {
 
     const { output } = await ai.generate({
         system: "You are an expert shape identifier. Your task is to analyze an image of a hand-drawn shape and classify it as one of the following types: 'rectangle', 'circle', 'square', 'triangle', 'line', or 'arrow'. You must select the best fit from only these options.",
@@ -54,6 +54,7 @@ const refineSingleShapeFlow = ai.defineFlow(
         output: {
             schema: RefineShapeOutputSchema,
         },
+        model: 'googleai/gemini-2.0-flash'
     });
 
     if (!output) {

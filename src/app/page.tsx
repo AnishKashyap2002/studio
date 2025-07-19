@@ -4,7 +4,7 @@ import { useState, useRef, useCallback } from 'react';
 import type { Shape, Tool, DrawingSettings, ShapeType, IdentifiedShape } from '@/lib/types';
 import { Toolbar } from '@/components/toolbar';
 import { DrawingCanvas } from '@/components/drawing-canvas';
-import { predictShape } from '@/ai/tensorflow';
+import { refineShape } from '@/ai/flows/refine-shape';
 import { useToast } from '@/hooks/use-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -156,10 +156,10 @@ export default function Home() {
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
+      // Make transparent
+      ctx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
       
-      ctx.strokeStyle = '#000000';
+      ctx.strokeStyle = '#000000'; // Draw in black for high contrast
       ctx.lineWidth = 10; // Use a thicker line for better recognition
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -171,23 +171,38 @@ export default function Home() {
       }
       ctx.stroke();
 
-      const prediction = await predictShape(tempCanvas);
+      const imageDataUri = tempCanvas.toDataURL('image/png');
+      const result = await refineShape({ imageDataUri });
+      const prediction = result.identifiedShape;
       
       if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
-        const newShape: Shape = {
-          ...selectedShape,
-          type: prediction as ShapeType,
-          x: selectedShape.x,
-          y: selectedShape.y,
-          width: selectedShape.width,
-          height: selectedShape.height,
-          points: (prediction === 'line' || prediction === 'arrow') ? [
-            { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
-            { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
-          ] : undefined,
-          strokeColor: selectedShape.strokeColor,
-          fillColor: selectedShape.fillColor,
-        };
+        let newShape: Shape;
+
+        if (prediction === 'square') {
+            const size = Math.max(selectedShape.width, selectedShape.height);
+            newShape = {
+                ...selectedShape,
+                type: 'rectangle', // Visually a square, but uses rectangle drawing logic
+                width: size,
+                height: size,
+                points: undefined,
+            };
+        } else {
+             newShape = {
+                ...selectedShape,
+                type: prediction as ShapeType,
+                x: selectedShape.x,
+                y: selectedShape.y,
+                width: selectedShape.width,
+                height: selectedShape.height,
+                points: (prediction === 'line' || prediction === 'arrow') ? [
+                    // Create points for the start and end of the line/arrow based on bounding box
+                    { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
+                    { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
+                ] : undefined,
+            };
+        }
+        
         setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${prediction}.` });
       } else {
@@ -195,7 +210,7 @@ export default function Home() {
       }
     } catch (error) {
       console.error('Refinement failed:', error);
-      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'The model could not identify your shape. Please try drawing it more clearly.' });
+      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'The AI could not identify your shape. Please try drawing it more clearly.' });
     } finally {
       setIsRefining(false);
     }
