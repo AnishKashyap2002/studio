@@ -394,40 +394,8 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
         ctx.stroke();
       }
       break;
-    case 'refined':
-      if (shape.dataUrl) {
-        const image = new Image();
-        image.src = shape.dataUrl;
-        const renderImage = () => {
-            // IMPORTANT: Save context before complex operations
-            ctx.save();
-            
-            // Apply fill color before drawing the (stroked) image
-            if (shape.fillColor && shape.fillColor !== 'transparent') {
-                ctx.fillStyle = shape.fillColor;
-                ctx.fillRect(shape.x, shape.y, shape.width, shape.height);
-            }
-            // The AI generates a black-stroked image. We can tint it.
-            // This is a simple tinting method.
-            ctx.globalCompositeOperation = 'source-atop';
-            ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
-            ctx.globalCompositeOperation = 'multiply';
-            ctx.fillStyle = shape.strokeColor;
-            ctx.fillRect(shape.x, shape.y, shape.width, shape.height);
-            ctx.globalCompositeOperation = 'destination-in';
-            ctx.drawImage(image, shape.x, shape.y, shape.width, shape.height);
-            
-            // IMPORTANT: Restore context to avoid breaking subsequent draws
-            ctx.restore();
-        }
-        if (image.complete) {
-            renderImage();
-        } else {
-            image.onload = renderImage;
-        }
-      }
-      break;
     case 'rectangle':
+    case 'square':
       ctx.rect(shape.x, shape.y, shape.width, shape.height);
       break;
     case 'circle':
@@ -474,7 +442,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       break;
   }
 
-  if (shape.type !== 'freehand' && shape.type !== 'text' && shape.type !== 'refined') {
+  if (shape.type !== 'freehand' && shape.type !== 'text') {
     if (shape.fillColor && shape.fillColor !== 'transparent') {
       ctx.fill();
     }

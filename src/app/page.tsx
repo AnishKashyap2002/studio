@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import type { Shape, Tool, DrawingSettings } from '@/lib/types';
+import type { Shape, Tool, DrawingSettings, ShapeType } from '@/lib/types';
 import { Toolbar } from '@/components/toolbar';
 import { DrawingCanvas } from '@/components/drawing-canvas';
 import { refineShape } from '@/ai/flows/refine-shape';
@@ -168,21 +168,26 @@ export default function Home() {
       
       const result = await refineShape({ roughShapeDataUri });
 
-      if (result.refinedShapeDataUri) {
+      if (result.identifiedShape) {
         const newShape: Shape = {
           ...selectedShape,
-          type: 'refined',
-          shapeType: result.identifiedShape,
-          dataUrl: result.refinedShapeDataUri,
-          points: undefined,
-          // Preserve original colors
+          type: result.identifiedShape as ShapeType,
+          // Preserve original bounding box and colors
+          x: selectedShape.x,
+          y: selectedShape.y,
+          width: selectedShape.width,
+          height: selectedShape.height,
+          points: (result.identifiedShape === 'line' || result.identifiedShape === 'arrow') ? [
+            { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
+            { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
+          ] : undefined,
           strokeColor: selectedShape.strokeColor,
           fillColor: selectedShape.fillColor,
         };
         setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${result.identifiedShape}.` });
       } else {
-         throw new Error('AI did not return a refined shape.');
+         throw new Error('AI did not return an identified shape.');
       }
     } catch (error) {
       console.error('Refinement failed:', error);
