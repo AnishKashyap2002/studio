@@ -1,3 +1,4 @@
+
 'use client';
 import { forwardRef, useLayoutEffect, useRef, useState, useEffect } from 'react';
 import type { Shape, Tool, Point, DrawingSettings } from '@/lib/types';
@@ -582,37 +583,44 @@ function getConnectorPoints(shape: Shape): Point[] {
 
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
-  const padding = 4;
   ctx.strokeStyle = 'hsl(var(--primary))';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
-
-  if(shape.type !== 'line' && shape.type !== 'arrow') {
-      ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
-  }
-  
-  ctx.setLineDash([]);
   ctx.fillStyle = 'hsl(var(--primary))';
+  ctx.lineWidth = 1;
   
-  if (shape.type !== 'line' && shape.type !== 'arrow') {
-      // Draw resize handles
-      const handles = getResizeHandles(shape);
-      Object.values(handles).forEach(handle => {
+  if (shape.type === 'arrow' || shape.type === 'line') {
+      if (shape.points) {
+        ctx.setLineDash([]);
+        // Draw circles at the start and end points for arrows/lines
+        shape.points.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 6, 0, 2 * Math.PI);
+            ctx.fill();
+        });
+      }
+  } else {
+    // For all other shapes, draw bounding box, resize handles, and connector points
+    const padding = 4;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
+    ctx.setLineDash([]);
+
+    // Draw resize handles
+    const handles = getResizeHandles(shape);
+    Object.values(handles).forEach(handle => {
+      ctx.beginPath();
+      ctx.arc(handle.x, handle.y, 5, 0, 2*Math.PI);
+      ctx.fill();
+    });
+
+    // Draw connector points
+    ctx.fillStyle = 'hsl(var(--accent))';
+    const connectorPoints = getConnectorPoints(shape);
+    connectorPoints.forEach(point => {
         ctx.beginPath();
-        ctx.arc(handle.x, handle.y, 5, 0, 2*Math.PI);
+        ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
         ctx.fill();
-      });
-
-      // Draw connector points
-      ctx.fillStyle = 'hsl(var(--accent))';
-      const connectorPoints = getConnectorPoints(shape);
-      connectorPoints.forEach(point => {
-          ctx.beginPath();
-          ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
-          ctx.fill();
-      });
+    });
   }
-
 
   ctx.restore();
 }
