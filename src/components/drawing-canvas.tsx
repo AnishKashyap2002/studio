@@ -94,18 +94,13 @@ const DrawingCanvas = forwardRef<
 
   const startTextEditing = (shape: Shape, initialText: string = '') => {
     let x, y;
-    if (shape.type === 'arrow' || shape.type === 'line') {
-        if(shape.points) {
-            x = (shape.points[0].x + shape.points[1].x) / 2;
-            y = (shape.points[0].y + shape.points[1].y) / 2;
-        } else {
-            x = shape.x + shape.width / 2;
-            y = shape.y + shape.height / 2;
-        }
-    } else if (shape.type === 'text') {
+     if (shape.type === 'text') {
         x = shape.x;
         y = shape.y;
-    } else {
+    } else if (shape.points) { // Arrow or Line
+        x = (shape.points[0].x + shape.points[1].x) / 2;
+        y = (shape.points[0].y + shape.points[1].y) / 2;
+    } else { // Other shapes
         x = shape.x + shape.width / 2;
         y = shape.y + shape.height / 2;
     }
@@ -165,19 +160,25 @@ const DrawingCanvas = forwardRef<
             return;
         }
     } else if (tool === 'text') {
-        const newShape: Shape = {
-            id: uuidv4(),
-            type: 'text',
-            text: 'Text',
-            x: pos.x,
-            y: pos.y,
-            width: 100, 
-            height: 20,
-            ...settings
-        };
-        onShapesChange(prev => [...prev, newShape]);
-        onSelectShape(newShape.id);
-        startTextEditing(newShape, 'Text');
+        const clickedShape = findClickedShape(pos);
+        if (clickedShape) {
+            onSelectShape(clickedShape.id);
+            startTextEditing(clickedShape, clickedShape.text || 'Text');
+        } else {
+            const newShape: Shape = {
+                id: uuidv4(),
+                type: 'text',
+                text: 'Text',
+                x: pos.x,
+                y: pos.y,
+                width: 100, 
+                height: 20,
+                ...settings
+            };
+            onShapesChange(prev => [...prev, newShape]);
+            onSelectShape(newShape.id);
+            startTextEditing(newShape, 'Text');
+        }
         onSetIsDrawing(false);
     } else {
       interactionRef.current.action = 'drawing';
@@ -444,36 +445,42 @@ const DrawingCanvas = forwardRef<
         className="bg-card rounded-lg shadow-inner w-full h-full"
         style={{ cursor: tool === 'eraser' ? 'cell' : tool === 'select' ? 'default' : 'crosshair' }}
       />
-      {textInput.visible && (
-        <textarea
-          ref={textInputRef}
-          value={textInput.value}
-          onChange={handleTextChange}
-          onBlur={finalizeText}
-          onKeyDown={handleTextKeyDown}
-          style={{
-            position: 'absolute',
-            left: textInput.x,
-            top: textInput.y,
-            transform: 'translate(-50%, -50%)',
-            width: shapes.find(s => s.id === textInput.shapeId)?.width,
-            height: shapes.find(s => s.id === textInput.shapeId)?.height,
-            border: 'none',
-            background: 'transparent',
-            textAlign: 'center',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 100,
-            fontFamily: 'sans-serif',
-            fontSize: '16px',
-            lineHeight: '1.2',
-            resize: 'none',
-            overflow: 'hidden',
-            color: shapes.find(s => s.id === textInput.shapeId)?.strokeColor
-          }}
-        />
-      )}
+      {textInput.visible && (() => {
+        const editingShape = shapes.find(s => s.id === textInput.shapeId);
+        const height = editingShape?.height || 20;
+        const fontSize = 16; // From inline style
+        const lineHeight = 1.2; // From inline style
+        const paddingTop = (height - (fontSize * lineHeight)) / 2;
+
+        return (
+          <textarea
+            ref={textInputRef}
+            value={textInput.value}
+            onChange={handleTextChange}
+            onBlur={finalizeText}
+            onKeyDown={handleTextKeyDown}
+            style={{
+              position: 'absolute',
+              left: textInput.x,
+              top: textInput.y,
+              transform: 'translate(-50%, -50%)',
+              width: editingShape?.width || 100,
+              height: height,
+              paddingTop: `${paddingTop}px`,
+              border: '1px dotted hsl(var(--primary))',
+              background: 'hsl(var(--background))',
+              textAlign: 'center',
+              zIndex: 100,
+              fontFamily: 'sans-serif',
+              fontSize: `${fontSize}px`,
+              lineHeight: lineHeight,
+              resize: 'none',
+              overflow: 'hidden',
+              color: editingShape?.strokeColor || '#000000'
+            }}
+          />
+        )
+      })()}
     </div>
   );
 });
