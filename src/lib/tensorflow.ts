@@ -43,12 +43,11 @@ export async function predictShape(canvas: HTMLCanvasElement): Promise<string | 
   const { imageSize, labels } = metadata;
   
   // Preprocess the image
+  // The model expects a 3-channel (RGB) image, so we don't convert to grayscale.
   const tensor = tf.browser.fromPixels(canvas)
     .resizeNearestNeighbor([imageSize, imageSize])
-    .mean(2) // Grayscale
     .toFloat()
-    .expandDims(0)
-    .expandDims(-1); // Add channel dimension
+    .expandDims(0); // Add batch dimension, shape is now [1, 224, 224, 3]
     
   const predictions = model.predict(tensor) as tf.Tensor;
   const scores = await predictions.data();
