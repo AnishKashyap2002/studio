@@ -22,6 +22,11 @@ export type Shape = {
   fillColor: string;
   strokeWidth: number;
   strokeStyle: 'solid' | 'dashed' | 'dotted';
+  // For connectors
+  startShapeId?: string;
+  endShapeId?: string;
+  startConnectorIndex?: number;
+  endConnectorIndex?: number;
 };
 
 export type DrawingSettings = {

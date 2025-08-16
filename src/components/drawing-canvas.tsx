@@ -10,6 +10,7 @@ type InteractionState = {
   shapeId: string | null;
   originalShape: Shape | null;
   resizeHandle?: ResizeHandle;
+  startConnectorIndex?: number;
 };
 
 const DrawingCanvas = forwardRef<
@@ -59,13 +60,19 @@ const DrawingCanvas = forwardRef<
     
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    shapes.forEach(shape => drawShape(ctx, shape));
+    // Update connector positions before drawing
+    const updatedShapes = updateConnectorPositions(shapes);
+    if (JSON.stringify(updatedShapes) !== JSON.stringify(shapes)) {
+        onShapesChange(updatedShapes);
+    }
+    
+    updatedShapes.forEach(shape => drawShape(ctx, shape));
     
     const selectedShape = shapes.find(s => s.id === selectedShapeId);
     if (selectedShape) {
       drawSelectionBox(ctx, selectedShape);
     }
-  }, [shapes, selectedShapeId, ref]);
+  }, [shapes, selectedShapeId, ref, onShapesChange]);
   
   const getMousePosition = (e: React.MouseEvent<HTMLCanvasElement>): Point => {
     const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
@@ -114,6 +121,24 @@ const DrawingCanvas = forwardRef<
     } else if (tool === 'eraser') {
       interactionRef.current.action = 'erasing';
       eraseShapesAt(pos);
+    } else if (tool === 'arrow') {
+        const { shape: startShape, connectorIndex } = findClickedConnectorPoint(pos, shapes);
+        if (startShape && connectorIndex !== null) {
+            interactionRef.current.action = 'drawing';
+            const connectorPoint = getConnectorPoints(startShape)[connectorIndex];
+            const newShape: Shape = {
+                id: uuidv4(),
+                type: 'arrow',
+                points: [connectorPoint, pos],
+                x: 0, y: 0, width: 0, height: 0, // Temporary values
+                ...settings,
+                startShapeId: startShape.id,
+                startConnectorIndex: connectorIndex,
+            };
+            onShapesChange(prev => [...prev, newShape]);
+            onSelectShape(newShape.id);
+            return;
+        }
     } else if (tool === 'text') {
         const newShape: Shape = {
             id: uuidv4(),
@@ -166,6 +191,14 @@ const DrawingCanvas = forwardRef<
               height: maxY - minY,
             };
             onShapesChange(shapes.map(s => s.id === updatedShape.id ? updatedShape : s));
+        } else if (currentShape.type === 'arrow' && currentShape.points && currentShape.startShapeId) {
+             const { shape: endShape, connectorIndex: endConnectorIndex } = findClickedConnectorPoint(pos, shapes);
+             const endPoint = (endShape && endConnectorIndex !== null) ? getConnectorPoints(endShape)[endConnectorIndex] : pos;
+             const updatedShape = {
+                 ...currentShape,
+                 points: [currentShape.points[0], endPoint],
+             };
+             onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
         } else {
             const { startPoint } = interactionRef.current;
             const updatedShape = {
@@ -187,7 +220,7 @@ const DrawingCanvas = forwardRef<
         const dy = pos.y - startPoint.y;
         
         let updatedShape = { ...originalShape, x: originalShape.x + dx, y: originalShape.y + dy };
-        if (updatedShape.points && originalShape.points) {
+        if (updatedShape.points && originalShape.points && !updatedShape.startShapeId) { // Don't drag points of connectors
             updatedShape.points = originalShape.points.map(p => ({
                 x: p.x + dx,
                 y: p.y + dy
@@ -220,7 +253,6 @@ const DrawingCanvas = forwardRef<
             height += dy;
         }
         
-        // Prevent negative width/height
         if (width < 0) {
             x += width;
             width = Math.abs(width);
@@ -244,22 +276,34 @@ const DrawingCanvas = forwardRef<
     });
 
     if (shapesToErase.size > 0) {
-      onShapesChange(prev => prev.filter(s => !shapesToErase.has(s.id)));
+      onShapesChange(prev => prev.filter(s => !shapesToErase.has(s.id) && s.startShapeId !== Array.from(shapesToErase)[0] && s.endShapeId !== Array.from(shapesToErase)[0]));
       onSelectShape(null);
     }
   }
 
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const pos = getMousePosition(e);
     if (interactionRef.current.action === 'drawing' && selectedShapeId) {
         const shape = shapes.find(s => s.id === selectedShapeId);
-        if (shape && (shape.type === 'freehand' || tool === 'refiner') && shape.points) {
-            const { minX, minY, maxX, maxY } = getBoundingBox(shape.points);
-            const updatedShape = { ...shape, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
-            onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
+        if (shape) {
+            if ((shape.type === 'freehand' || tool === 'refiner') && shape.points) {
+                const { minX, minY, maxX, maxY } = getBoundingBox(shape.points);
+                const updatedShape = { ...shape, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+                onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
 
-            if(tool === 'refiner') {
-                onRefineShape(selectedShapeId);
+                if(tool === 'refiner') {
+                    onRefineShape(selectedShapeId);
+                }
+            } else if (shape.type === 'arrow' && shape.startShapeId) {
+                const { shape: endShape, connectorIndex: endConnectorIndex } = findClickedConnectorPoint(pos, shapes);
+                if (endShape && endConnectorIndex !== null) {
+                    const finalShape = { ...shape, endShapeId: endShape.id, endConnectorIndex };
+                    onShapesChange(shapes.map(s => s.id === selectedShapeId ? finalShape : s));
+                } else {
+                    // Arrow doesn't end on a connector, remove it
+                    onShapesChange(shapes.filter(s => s.id !== selectedShapeId));
+                }
             }
         }
     }
@@ -273,7 +317,7 @@ const DrawingCanvas = forwardRef<
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     const clickedShape = findClickedShape(pos);
-    if (clickedShape) {
+    if (clickedShape && clickedShape.type !== 'arrow' && clickedShape.type !== 'line') {
       onSelectShape(clickedShape.id);
       startTextEditing(clickedShape, clickedShape.text || 'Text');
     }
@@ -316,12 +360,49 @@ const DrawingCanvas = forwardRef<
     for (const handle of Object.keys(handles) as ResizeHandle[]) {
         const handlePos = handles[handle];
         const dist = Math.sqrt(Math.pow(pos.x - handlePos.x, 2) + Math.pow(pos.y - handlePos.y, 2));
-        if (dist <= 8) { // 8px handle radius
+        if (dist <= 8) { 
             return handle;
         }
     }
     return null;
   }
+
+  const findClickedConnectorPoint = (pos: Point, allShapes: Shape[]): { shape: Shape | null; connectorIndex: number | null } => {
+    for (const shape of allShapes) {
+        if (shape.type === 'arrow' || shape.type === 'line' || shape.type === 'freehand') continue;
+        const connectorPoints = getConnectorPoints(shape);
+        for (let i = 0; i < connectorPoints.length; i++) {
+            const point = connectorPoints[i];
+            const dist = Math.sqrt(Math.pow(pos.x - point.x, 2) + Math.pow(pos.y - point.y, 2));
+            if (dist <= 8) { // 8px handle radius
+                return { shape, connectorIndex: i };
+            }
+        }
+    }
+    return { shape: null, connectorIndex: null };
+};
+
+  const updateConnectorPositions = (currentShapes: Shape[]): Shape[] => {
+    let changed = false;
+    const updatedShapes = currentShapes.map(shape => {
+      if (shape.type === 'arrow' && shape.startShapeId && shape.endShapeId && shape.points) {
+        const startShape = currentShapes.find(s => s.id === shape.startShapeId);
+        const endShape = currentShapes.find(s => s.id === shape.endShapeId);
+
+        if (startShape && endShape && shape.startConnectorIndex !== undefined && shape.endConnectorIndex !== undefined) {
+          const startPoint = getConnectorPoints(startShape)[shape.startConnectorIndex];
+          const endPoint = getConnectorPoints(endShape)[shape.endConnectorIndex];
+          
+          if (!pointsAreEqual(shape.points[0], startPoint) || !pointsAreEqual(shape.points[1], endPoint)) {
+            changed = true;
+            return { ...shape, points: [startPoint, endPoint] };
+          }
+        }
+      }
+      return shape;
+    });
+    return changed ? updatedShapes : currentShapes;
+  };
   
   return (
     <div className="relative w-full h-full">
@@ -409,6 +490,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       if (shape.points && shape.points.length > 1) {
         ctx.moveTo(shape.points[0].x, shape.points[0].y);
         ctx.lineTo(shape.points[1].x, shape.points[1].y);
+        ctx.stroke();
       }
       break;
     case 'arrow':
@@ -423,17 +505,20 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
         const angle = Math.atan2(dy, dx);
         ctx.moveTo(fromx, fromy);
         ctx.lineTo(tox, toy);
+        ctx.stroke(); // Stroke the line first
+        ctx.beginPath(); // Start a new path for the arrowhead
+        ctx.moveTo(tox, toy);
         ctx.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
         ctx.moveTo(tox, toy);
         ctx.lineTo(tox - headlen * Math.cos(angle + Math.PI / 6), toy - headlen * Math.sin(angle + Math.PI / 6));
+        ctx.stroke();
       }
       break;
     case 'text':
-      // Text is now drawn as part of other shapes or as a standalone editable area
       break;
   }
 
-  if (shape.type !== 'freehand' && shape.type !== 'text' && shape.type !== 'refiner') {
+  if (shape.type !== 'freehand' && shape.type !== 'text' && shape.type !== 'refiner' && shape.type !== 'line' && shape.type !== 'arrow') {
     if (shape.fillColor && shape.fillColor !== 'transparent') {
       ctx.fill();
     }
@@ -442,7 +527,6 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
   }
 
-  // Draw text inside the shape
   if (shape.text && shape.type !== 'text') {
     ctx.fillStyle = shape.strokeColor;
     ctx.font = '16px sans-serif';
@@ -452,7 +536,6 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     const centerY = shape.y + shape.height / 2;
     ctx.fillText(shape.text, centerX, centerY);
   }
-
 
   ctx.restore();
 }
@@ -466,6 +549,36 @@ function getResizeHandles(shape: Shape) {
     };
 }
 
+function getConnectorPoints(shape: Shape): Point[] {
+    const { x, y, width, height } = shape;
+    // For circle, adjust to bounding box of the ellipse
+    if (shape.type === 'circle') {
+        const cx = x + width / 2;
+        const cy = y + height / 2;
+        const rx = width / 2;
+        const ry = height / 2;
+        return [
+            { x: cx, y: cy - ry }, // Top
+            { x: cx + rx, y: cy }, // Right
+            { x: cx, y: cy + ry }, // Bottom
+            { x: cx - rx, y: cy }, // Left
+        ];
+    }
+    if (shape.type === 'triangle') {
+        return [
+            { x: x + width / 2, y: y }, // Top
+            { x: x + width, y: y + height }, // Bottom-right
+            { x: x, y: y + height }, // Bottom-left
+        ]
+    }
+    return [
+        { x: x + width / 2, y: y },          // Top
+        { x: x + width, y: y + height / 2 },  // Right
+        { x: x + width / 2, y: y + height }, // Bottom
+        { x: x, y: y + height / 2 },          // Left
+    ];
+}
+
 
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
@@ -473,17 +586,33 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.strokeStyle = 'hsl(var(--primary))';
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
-  ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
+
+  if(shape.type !== 'line' && shape.type !== 'arrow') {
+      ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
+  }
   
-  // Draw resize handles
   ctx.setLineDash([]);
   ctx.fillStyle = 'hsl(var(--primary))';
-  const handles = getResizeHandles(shape);
-  Object.values(handles).forEach(handle => {
-    ctx.beginPath();
-    ctx.arc(handle.x, handle.y, 5, 0, 2*Math.PI);
-    ctx.fill();
-  });
+  
+  if (shape.type !== 'line' && shape.type !== 'arrow') {
+      // Draw resize handles
+      const handles = getResizeHandles(shape);
+      Object.values(handles).forEach(handle => {
+        ctx.beginPath();
+        ctx.arc(handle.x, handle.y, 5, 0, 2*Math.PI);
+        ctx.fill();
+      });
+
+      // Draw connector points
+      ctx.fillStyle = 'hsl(var(--accent))';
+      const connectorPoints = getConnectorPoints(shape);
+      connectorPoints.forEach(point => {
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
+          ctx.fill();
+      });
+  }
+
 
   ctx.restore();
 }
@@ -500,17 +629,18 @@ function getBoundingBox(points: Point[]) {
 }
 
 function isPointInShape(p: Point, shape: Shape): boolean {
+    const padding = 5 + shape.strokeWidth; // Add padding for easier selection
     switch (shape.type) {
         case 'rectangle':
         case 'square':
-        case 'text': // Treat text bounding box like a rectangle
-            return (p.x >= shape.x && p.x <= shape.x + shape.width &&
-                    p.y >= shape.y && p.y <= shape.y + shape.height);
+        case 'text':
+            return (p.x >= shape.x - padding && p.x <= shape.x + shape.width + padding &&
+                    p.y >= shape.y - padding && p.y <= shape.y + shape.height + padding);
         case 'circle':
             const centerX = shape.x + shape.width / 2;
             const centerY = shape.y + shape.height / 2;
-            const rx = shape.width / 2;
-            const ry = shape.height / 2;
+            const rx = shape.width / 2 + padding;
+            const ry = shape.height / 2 + padding;
             return (Math.pow(p.x - centerX, 2) / Math.pow(rx, 2) +
                     Math.pow(p.y - centerY, 2) / Math.pow(ry, 2)) <= 1;
         case 'triangle':
@@ -520,10 +650,20 @@ function isPointInShape(p: Point, shape: Shape): boolean {
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
         case 'arrow':
+            if (!shape.points) return false;
+            // Check distance from point to line segment
+            const [start, end] = shape.points;
+            const lenSq = Math.pow(end.x - start.x, 2) + Math.pow(end.y - start.y, 2);
+            if (lenSq === 0) return Math.sqrt(Math.pow(p.x - start.x, 2) + Math.pow(p.y - start.y, 2)) < padding;
+            let t = ((p.x - start.x) * (end.x - start.x) + (p.y - start.y) * (end.y - start.y)) / lenSq;
+            t = Math.max(0, Math.min(1, t));
+            const projectionX = start.x + t * (end.x - start.x);
+            const projectionY = start.y + t * (end.y - start.y);
+            return Math.sqrt(Math.pow(p.x - projectionX, 2) + Math.pow(p.y - projectionY, 2)) < padding;
         case 'freehand':
-            // Simple bounding box check for these for now
-            return (p.x >= shape.x && p.x <= shape.x + shape.width &&
-                    p.y >= shape.y && p.y <= shape.y + shape.height);
+            // Simple bounding box check
+            return (p.x >= shape.x - padding && p.x <= shape.x + shape.width + padding &&
+                    p.y >= shape.y - padding && p.y <= shape.y + shape.height + padding);
         default:
             return false;
     }
@@ -541,3 +681,5 @@ function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean 
 function sign(p1: Point, p2: Point, p3: Point): number {
     return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
 }
+
+const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
