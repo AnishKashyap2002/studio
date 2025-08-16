@@ -93,13 +93,18 @@ const DrawingCanvas = forwardRef<
   };
 
   const startTextEditing = (shape: Shape, initialText: string = '') => {
-    let x = shape.x;
-    let y = shape.y;
+    let x, y;
     if (shape.type === 'arrow' || shape.type === 'line') {
-      if(shape.points) {
-        x = (shape.points[0].x + shape.points[1].x) / 2 - shape.width / 2;
-        y = (shape.points[0].y + shape.points[1].y) / 2 - shape.height / 2;
-      }
+        if(shape.points) {
+            x = (shape.points[0].x + shape.points[1].x) / 2;
+            y = (shape.points[0].y + shape.points[1].y) / 2;
+        } else {
+            x = shape.x + shape.width / 2;
+            y = shape.y + shape.height / 2;
+        }
+    } else if (shape.type === 'text') {
+        x = shape.x;
+        y = shape.y;
     } else {
         x = shape.x + shape.width / 2;
         y = shape.y + shape.height / 2;
@@ -551,17 +556,22 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
   }
 
-  if (shape.text && shape.type !== 'text') {
+  if (shape.text) {
     ctx.fillStyle = shape.strokeColor;
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    let centerX = shape.x + shape.width / 2;
-    let centerY = shape.y + shape.height / 2;
+    let centerX, centerY;
     
     if ((shape.type === 'arrow' || shape.type === 'line') && shape.points) {
       centerX = (shape.points[0].x + shape.points[1].x) / 2;
       centerY = (shape.points[0].y + shape.points[1].y) / 2;
+    } else if (shape.type === 'text') {
+      centerX = shape.x;
+      centerY = shape.y;
+    } else {
+      centerX = shape.x + shape.width / 2;
+      centerY = shape.y + shape.height / 2;
     }
     
     ctx.fillText(shape.text, centerX, centerY);
@@ -725,4 +735,5 @@ function sign(p1: Point, p2: Point, p3: Point): number {
 
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
 
+    
     
