@@ -61,19 +61,26 @@ const DrawingCanvas = forwardRef<
     
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    // Update connector positions before drawing
     const updatedShapes = updateConnectorPositions(shapes);
     if (JSON.stringify(updatedShapes) !== JSON.stringify(shapes)) {
         onShapesChange(updatedShapes);
     }
     
     updatedShapes.forEach(shape => drawShape(ctx, shape));
+
+    if (tool === 'arrow') {
+        updatedShapes.forEach(shape => {
+            if (shape.type !== 'arrow' && shape.type !== 'line' && shape.type !== 'freehand') {
+                drawConnectorPoints(ctx, shape);
+            }
+        });
+    }
     
     const selectedShape = shapes.find(s => s.id === selectedShapeId);
-    if (selectedShape) {
+    if (selectedShape && tool === 'select') {
       drawSelectionBox(ctx, selectedShape);
     }
-  }, [shapes, selectedShapeId, ref, onShapesChange]);
+  }, [shapes, selectedShapeId, ref, onShapesChange, tool]);
   
   const getMousePosition = (e: React.MouseEvent<HTMLCanvasElement>): Point => {
     const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
@@ -231,40 +238,43 @@ const DrawingCanvas = forwardRef<
 
     } else if (interactionRef.current.action === 'erasing') {
         eraseShapesAt(pos);
-    } else if (interactionRef.current.action === 'resizing' && interactionRef.current.originalShape) {
-        const { originalShape, startPoint, resizeHandle } = interactionRef.current;
+    } else if (interactionRef.current.action === 'resizing' && interactionRef.current.originalShape && selectedShapeId) {
+        const { originalShape, resizeHandle } = interactionRef.current;
         if (!resizeHandle) return;
 
         let { x, y, width, height } = originalShape;
-        const dx = pos.x - startPoint.x;
-        const dy = pos.y - startPoint.y;
 
         if (resizeHandle.includes('l')) {
-            x += dx;
-            width -= dx;
+            const newX = pos.x;
+            const newWidth = width + (x - newX);
+            if (newWidth > 0) {
+                x = newX;
+                width = newWidth;
+            }
         }
         if (resizeHandle.includes('r')) {
-            width += dx;
+            const newWidth = pos.x - x;
+            if (newWidth > 0) {
+                width = newWidth;
+            }
         }
         if (resizeHandle.includes('t')) {
-            y += dy;
-            height -= dy;
+            const newY = pos.y;
+            const newHeight = height + (y - newY);
+            if (newHeight > 0) {
+                y = newY;
+                height = newHeight;
+            }
         }
         if (resizeHandle.includes('b')) {
-            height += dy;
-        }
-        
-        if (width < 0) {
-            x += width;
-            width = Math.abs(width);
-        }
-        if (height < 0) {
-            y += height;
-            height = Math.abs(height);
+           const newHeight = pos.y - y;
+            if (newHeight > 0) {
+                height = newHeight;
+            }
         }
         
         const updatedShape = { ...originalShape, x, y, width, height };
-        onShapesChange(shapes.map(s => (s.id === updatedShape.id ? updatedShape : s)));
+        onShapesChange(shapes.map(s => (s.id === selectedShapeId ? updatedShape : s)));
     }
   };
   
@@ -580,6 +590,17 @@ function getConnectorPoints(shape: Shape): Point[] {
     ];
 }
 
+function drawConnectorPoints(ctx: CanvasRenderingContext2D, shape: Shape) {
+    ctx.save();
+    ctx.fillStyle = 'hsl(var(--accent))';
+    const connectorPoints = getConnectorPoints(shape);
+    connectorPoints.forEach(point => {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
+        ctx.fill();
+    });
+    ctx.restore();
+}
 
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
@@ -612,14 +633,7 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
       ctx.fill();
     });
 
-    // Draw connector points
-    ctx.fillStyle = 'hsl(var(--accent))';
-    const connectorPoints = getConnectorPoints(shape);
-    connectorPoints.forEach(point => {
-        ctx.beginPath();
-        ctx.arc(point.x, point.y, 5, 0, 2 * Math.PI);
-        ctx.fill();
-    });
+    drawConnectorPoints(ctx, shape);
   }
 
   ctx.restore();
