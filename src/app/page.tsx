@@ -151,18 +151,18 @@ export default function Home() {
     try {
       const tempCanvas = document.createElement('canvas');
       const boundingBox = getBoundingBox(selectedShape.points);
-      const padding = 40; // More padding
+      const padding = 40;
       tempCanvas.width = boundingBox.maxX - boundingBox.minX + padding * 2;
       tempCanvas.height = boundingBox.maxY - boundingBox.minY + padding * 2;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
       // Draw the shape on the temporary canvas
-      ctx.fillStyle = 'black'; // Black background
+      ctx.fillStyle = 'white'; // White background
       ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
 
-      ctx.strokeStyle = 'white'; // White drawing
-      ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2); // Thicker line
+      ctx.strokeStyle = 'black'; // Black drawing
+      ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
