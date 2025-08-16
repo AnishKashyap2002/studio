@@ -3,6 +3,15 @@ import { forwardRef, useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { Shape, Tool, Point, DrawingSettings } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid'; 
 
+type ResizeHandle = 'tl' | 'tr' | 'bl' | 'br';
+type InteractionState = {
+  action: 'none' | 'drawing' | 'selecting' | 'dragging' | 'resizing' | 'erasing';
+  startPoint: Point;
+  shapeId: string | null;
+  originalShape: Shape | null;
+  resizeHandle?: ResizeHandle;
+};
+
 const DrawingCanvas = forwardRef<
   HTMLCanvasElement,
   {
@@ -20,17 +29,16 @@ const DrawingCanvas = forwardRef<
   const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
 
-  const interactionRef = useRef<{
-    action: 'none' | 'drawing' | 'selecting' | 'dragging' | 'resizing' | 'erasing';
-    startPoint: Point;
-    shapeId: string | null;
-    originalShape: Shape | null;
-  }>({ action: 'none', startPoint: { x: 0, y: 0 }, shapeId: null, originalShape: null });
+  const interactionRef = useRef<InteractionState>({ 
+    action: 'none', 
+    startPoint: { x: 0, y: 0 }, 
+    shapeId: null, 
+    originalShape: null 
+  });
   
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
-      textInputRef.current.select();
     }
   }, [textInput.visible]);
   
@@ -69,73 +77,57 @@ const DrawingCanvas = forwardRef<
     };
   };
 
-  const startTextEditing = (shape: Shape, initialText: string = 'Text') => {
-    if (shape.type === 'text' || shape.parentId) { 
-      setTextInput({
-        visible: true,
-        x: shape.x,
-        y: shape.y,
-        value: shape.text || '',
-        shapeId: shape.id,
-      });
-    } else { 
-      const newTextShape: Shape = {
-        id: uuidv4(),
-        type: 'text',
-        text: initialText,
-        x: shape.x + shape.width / 2,
-        y: shape.y + shape.height / 2,
-        width: 0, height: 0, 
-        ...settings,
-        parentId: shape.id,
-        fillColor: 'transparent' 
-      };
-      onShapesChange(prev => [...prev, newTextShape]);
-      setTextInput({
-        visible: true,
-        x: newTextShape.x,
-        y: newTextShape.y,
-        value: newTextShape.text || '',
-        shapeId: newTextShape.id,
-      });
-    }
+  const startTextEditing = (shape: Shape, initialText: string = '') => {
+    setTextInput({
+      visible: true,
+      x: shape.x,
+      y: shape.y,
+      value: shape.text || initialText,
+      shapeId: shape.id,
+    });
   }
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     interactionRef.current.startPoint = pos;
     onSetIsDrawing(true);
-
+    
     if (tool === 'select') {
+      const clickedHandle = findClickedResizeHandle(pos, shapes.find(s => s.id === selectedShapeId));
+      if (clickedHandle) {
+          interactionRef.current.action = 'resizing';
+          interactionRef.current.shapeId = selectedShapeId;
+          interactionRef.current.originalShape = shapes.find(s => s.id === selectedShapeId) || null;
+          interactionRef.current.resizeHandle = clickedHandle;
+          return;
+      }
+
       const clickedShape = findClickedShape(pos);
       onSelectShape(clickedShape ? clickedShape.id : null);
       if(clickedShape) {
         interactionRef.current.action = 'dragging';
         interactionRef.current.shapeId = clickedShape.id;
         interactionRef.current.originalShape = { ...clickedShape };
+      } else {
+        interactionRef.current.action = 'selecting';
       }
     } else if (tool === 'eraser') {
       interactionRef.current.action = 'erasing';
       eraseShapesAt(pos);
     } else if (tool === 'text') {
-        const clickedShape = findClickedShape(pos);
-        if (clickedShape && clickedShape.type !== 'text') {
-           startTextEditing(clickedShape, 'Text');
-        } else {
-            const newShape: Shape = {
-                id: uuidv4(),
-                type: 'text',
-                text: 'Text',
-                x: pos.x,
-                y: pos.y,
-                width: 100, 
-                height: 20,
-                ...settings
-            };
-            onShapesChange(prev => [...prev, newShape]);
-            onSelectShape(newShape.id);
-            startTextEditing(newShape, 'Text');
-        }
+        const newShape: Shape = {
+            id: uuidv4(),
+            type: 'text',
+            text: 'Text',
+            x: pos.x,
+            y: pos.y,
+            width: 100, 
+            height: 20,
+            ...settings
+        };
+        onShapesChange(prev => [...prev, newShape]);
+        onSelectShape(newShape.id);
+        startTextEditing(newShape, 'Text');
         onSetIsDrawing(false);
     } else {
       interactionRef.current.action = 'drawing';
@@ -143,7 +135,7 @@ const DrawingCanvas = forwardRef<
       const newShape: Shape = {
         id: uuidv4(),
         type: shapeType,
-        points: (shapeType === 'freehand' || tool === 'refiner') ? [pos] : undefined,
+        points: (shapeType === 'freehand' || tool === 'refiner' || shapeType === 'line' || shapeType === 'arrow') ? [pos, pos] : undefined,
         x: pos.x,
         y: pos.y,
         width: 0,
@@ -183,7 +175,7 @@ const DrawingCanvas = forwardRef<
                 width: Math.abs(pos.x - startPoint.x),
                 height: Math.abs(pos.y - startPoint.y),
             };
-             if (currentShape.type === 'line' || currentShape.type === 'arrow') {
+             if ((currentShape.type === 'line' || currentShape.type === 'arrow') && currentShape.points) {
                  updatedShape.points = [startPoint, pos];
              }
             onShapesChange(shapes.map(s => s.id === updatedShape.id ? updatedShape : s));
@@ -194,44 +186,66 @@ const DrawingCanvas = forwardRef<
         const dx = pos.x - startPoint.x;
         const dy = pos.y - startPoint.y;
         
-        const newX = originalShape.x + dx;
-        const newY = originalShape.y + dy;
-
-        const updatedShape = { ...originalShape, x: newX, y: newY };
+        let updatedShape = { ...originalShape, x: originalShape.x + dx, y: originalShape.y + dy };
         if (updatedShape.points && originalShape.points) {
             updatedShape.points = originalShape.points.map(p => ({
                 x: p.x + dx,
                 y: p.y + dy
             }));
         }
-        
-        const associatedText = shapes.find(s => s.parentId === originalShape.id);
-        if (associatedText) {
-            const updatedText = { ...associatedText, x: associatedText.x + dx, y: associatedText.y + dy };
-            onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : (s.id === updatedText.id ? updatedText : s)));
-        } else {
-            onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : s));
-        }
+        onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : s));
+
     } else if (interactionRef.current.action === 'erasing') {
         eraseShapesAt(pos);
+    } else if (interactionRef.current.action === 'resizing' && interactionRef.current.originalShape) {
+        const { originalShape, startPoint, resizeHandle } = interactionRef.current;
+        if (!resizeHandle) return;
+
+        let { x, y, width, height } = originalShape;
+        const dx = pos.x - startPoint.x;
+        const dy = pos.y - startPoint.y;
+
+        if (resizeHandle.includes('l')) {
+            x += dx;
+            width -= dx;
+        }
+        if (resizeHandle.includes('r')) {
+            width += dx;
+        }
+        if (resizeHandle.includes('t')) {
+            y += dy;
+            height -= dy;
+        }
+        if (resizeHandle.includes('b')) {
+            height += dy;
+        }
+        
+        // Prevent negative width/height
+        if (width < 0) {
+            x += width;
+            width = Math.abs(width);
+        }
+        if (height < 0) {
+            y += height;
+            height = Math.abs(height);
+        }
+        
+        const updatedShape = { ...originalShape, x, y, width, height };
+        onShapesChange(shapes.map(s => (s.id === updatedShape.id ? updatedShape : s)));
     }
   };
   
   const eraseShapesAt = (pos: Point) => {
     const shapesToErase = new Set<string>();
     shapes.forEach(shape => {
-      if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
-          pos.y >= shape.y && pos.y <= shape.y + shape.height) {
-        shapesToErase.add(shape.id);
-        const childText = shapes.find(s => s.parentId === shape.id);
-        if (childText) {
-          shapesToErase.add(childText.id);
+        if (isPointInShape(pos, shape)) {
+             shapesToErase.add(shape.id);
         }
-      }
     });
 
     if (shapesToErase.size > 0) {
       onShapesChange(prev => prev.filter(s => !shapesToErase.has(s.id)));
+      onSelectShape(null);
     }
   }
 
@@ -253,50 +267,27 @@ const DrawingCanvas = forwardRef<
     interactionRef.current.action = 'none';
     interactionRef.current.shapeId = null;
     interactionRef.current.originalShape = null;
+    interactionRef.current.resizeHandle = undefined;
   };
   
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     const clickedShape = findClickedShape(pos);
     if (clickedShape) {
+      onSelectShape(clickedShape.id);
       startTextEditing(clickedShape, clickedShape.text || 'Text');
     }
   };
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const { shapeId } = textInput;
+    
+    onShapesChange(prev => prev.map(s => (s.id === shapeId ? { ...s, text: e.target.value } : s)));
     setTextInput({ ...textInput, value: e.target.value });
   };
   
   const finalizeText = () => {
-    if (textInput.visible) {
-        onShapesChange(prev => prev.map(s => {
-            if (s.id === textInput.shapeId) {
-                const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
-                const ctx = canvas?.getContext('2d');
-                if (ctx) {
-                    ctx.font = '16px sans-serif';
-                    const lines = textInput.value.split('\n');
-                    const metrics = lines.map(line => ctx.measureText(line));
-                    const width = Math.max(...metrics.map(m => m.width));
-                    const height = lines.length * 20;
-
-                    let newX = s.x;
-                    let newY = s.y;
-                    if (s.parentId) {
-                        const parent = prev.find(p => p.id === s.parentId);
-                        if (parent) {
-                            newX = parent.x + (parent.width / 2) - (width / 2);
-                            newY = parent.y + (parent.height / 2) - (height / 2);
-                        }
-                    }
-                    
-                    return { ...s, text: textInput.value, width, height, x: newX, y: newY };
-                }
-            }
-            return s;
-        }));
-        setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
-    }
+    setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   };
   
   const handleTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -304,27 +295,33 @@ const DrawingCanvas = forwardRef<
           e.preventDefault();
           finalizeText();
       }
+      if (e.key === 'Escape') {
+          finalizeText();
+      }
   }
 
   const findClickedShape = (pos: Point): Shape | null => {
-    const textShapes = shapes.filter(s => s.type === 'text');
-    for (let i = textShapes.length - 1; i >= 0; i--) {
-        const shape = textShapes[i];
-        if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
-            pos.y >= shape.y && pos.y <= shape.y + shape.height) {
-            return shape;
-        }
-    }
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
-      if (shape.type === 'text') continue; 
-      if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
-          pos.y >= shape.y && pos.y <= shape.y + shape.height) {
+      if (isPointInShape(pos, shape)) {
         return shape;
       }
     }
     return null;
   };
+
+  const findClickedResizeHandle = (pos: Point, shape: Shape | null | undefined): ResizeHandle | null => {
+    if (!shape) return null;
+    const handles = getResizeHandles(shape);
+    for (const handle of Object.keys(handles) as ResizeHandle[]) {
+        const handlePos = handles[handle];
+        const dist = Math.sqrt(Math.pow(pos.x - handlePos.x, 2) + Math.pow(pos.y - handlePos.y, 2));
+        if (dist <= 8) { // 8px handle radius
+            return handle;
+        }
+    }
+    return null;
+  }
   
   return (
     <div className="relative w-full h-full">
@@ -349,19 +346,21 @@ const DrawingCanvas = forwardRef<
             position: 'absolute',
             left: textInput.x,
             top: textInput.y,
-            border: '1px solid #ccc',
-            background: 'white',
+            width: shapes.find(s => s.id === textInput.shapeId)?.width,
+            height: shapes.find(s => s.id === textInput.shapeId)?.height,
+            border: 'none',
+            background: 'transparent',
+            textAlign: 'center',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             zIndex: 100,
             fontFamily: 'sans-serif',
             fontSize: '16px',
-            lineHeight: '20px',
-            height: 'auto',
-            minHeight: '20px',
-            width: 'auto',
-            minWidth: '100px',
+            lineHeight: '1.2',
             resize: 'none',
             overflow: 'hidden',
-            whiteSpace: 'pre'
+            color: shapes.find(s => s.id === textInput.shapeId)?.strokeColor
           }}
         />
       )}
@@ -407,13 +406,13 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       ctx.closePath();
       break;
     case 'line':
-      if (shape.points) {
+      if (shape.points && shape.points.length > 1) {
         ctx.moveTo(shape.points[0].x, shape.points[0].y);
         ctx.lineTo(shape.points[1].x, shape.points[1].y);
       }
       break;
     case 'arrow':
-      if (shape.points) {
+      if (shape.points && shape.points.length > 1) {
         const fromx = shape.points[0].x;
         const fromy = shape.points[0].y;
         const tox = shape.points[1].x;
@@ -430,14 +429,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       }
       break;
     case 'text':
-      ctx.font = '16px sans-serif';
-      ctx.fillStyle = shape.strokeColor; 
-      if (shape.text) {
-          const lines = shape.text.split('\n');
-          lines.forEach((line, i) => {
-              ctx.fillText(line, shape.x, shape.y + (i * 20));
-          });
-      }
+      // Text is now drawn as part of other shapes or as a standalone editable area
       break;
   }
 
@@ -450,15 +442,49 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
   }
 
+  // Draw text inside the shape
+  if (shape.text && shape.type !== 'text') {
+    ctx.fillStyle = shape.strokeColor;
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const centerX = shape.x + shape.width / 2;
+    const centerY = shape.y + shape.height / 2;
+    ctx.fillText(shape.text, centerX, centerY);
+  }
+
+
   ctx.restore();
 }
 
+function getResizeHandles(shape: Shape) {
+    return {
+        tl: { x: shape.x, y: shape.y },
+        tr: { x: shape.x + shape.width, y: shape.y },
+        bl: { x: shape.x, y: shape.y + shape.height },
+        br: { x: shape.x + shape.width, y: shape.y + shape.height },
+    };
+}
+
+
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
+  const padding = 4;
   ctx.strokeStyle = 'hsl(var(--primary))';
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
-  ctx.strokeRect(shape.x - 4, shape.y - 4, shape.width + 8, shape.height + 8);
+  ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
+  
+  // Draw resize handles
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'hsl(var(--primary))';
+  const handles = getResizeHandles(shape);
+  Object.values(handles).forEach(handle => {
+    ctx.beginPath();
+    ctx.arc(handle.x, handle.y, 5, 0, 2*Math.PI);
+    ctx.fill();
+  });
+
   ctx.restore();
 }
 
@@ -471,4 +497,47 @@ function getBoundingBox(points: Point[]) {
         maxY = Math.max(maxY, point.y);
     }
     return { minX, minY, maxX, maxY };
+}
+
+function isPointInShape(p: Point, shape: Shape): boolean {
+    switch (shape.type) {
+        case 'rectangle':
+        case 'square':
+        case 'text': // Treat text bounding box like a rectangle
+            return (p.x >= shape.x && p.x <= shape.x + shape.width &&
+                    p.y >= shape.y && p.y <= shape.y + shape.height);
+        case 'circle':
+            const centerX = shape.x + shape.width / 2;
+            const centerY = shape.y + shape.height / 2;
+            const rx = shape.width / 2;
+            const ry = shape.height / 2;
+            return (Math.pow(p.x - centerX, 2) / Math.pow(rx, 2) +
+                    Math.pow(p.y - centerY, 2) / Math.pow(ry, 2)) <= 1;
+        case 'triangle':
+            const p1 = { x: shape.x + shape.width / 2, y: shape.y };
+            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
+            const p3 = { x: shape.x, y: shape.y + shape.height };
+            return isPointInTriangle(p, p1, p2, p3);
+        case 'line':
+        case 'arrow':
+        case 'freehand':
+            // Simple bounding box check for these for now
+            return (p.x >= shape.x && p.x <= shape.x + shape.width &&
+                    p.y >= shape.y && p.y <= shape.y + shape.height);
+        default:
+            return false;
+    }
+}
+
+function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean {
+    const d1 = sign(pt, v1, v2);
+    const d2 = sign(pt, v2, v3);
+    const d3 = sign(pt, v3, v1);
+    const has_neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+    const has_pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+    return !(has_neg && has_pos);
+}
+
+function sign(p1: Point, p2: Point, p3: Point): number {
+    return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
 }

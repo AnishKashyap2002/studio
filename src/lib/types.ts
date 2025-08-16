@@ -22,7 +22,6 @@ export type Shape = {
   fillColor: string;
   strokeWidth: number;
   strokeStyle: 'solid' | 'dashed' | 'dotted';
-  parentId?: string; // To link text to a parent shape
 };
 
 export type DrawingSettings = {
