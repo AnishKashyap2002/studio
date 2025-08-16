@@ -9,6 +9,10 @@ import { predictShape } from '@/lib/tensorflow';
 import { useToast } from '@/hooks/use-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
+/**
+ * An array of shape names that the AI model can identify.
+ * This is used to validate the output from the prediction function.
+ */
 const identifiedShapes: IdentifiedShape[] = [
   'rectangle',
   'circle',
@@ -18,12 +22,19 @@ const identifiedShapes: IdentifiedShape[] = [
   'arrow',
 ];
 
+/**
+ * The main page component of the ShapeShifter application.
+ * It manages the overall application state, including shapes, tools, and settings,
+ * and orchestrates interactions between the toolbar and the drawing canvas.
+ */
 export default function Home() {
+  // State management
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
 
+  // Global settings for new shapes
   const [settings, setSettings] = useState<DrawingSettings>({
     strokeColor: '#000000',
     fillColor: 'transparent',
@@ -34,14 +45,23 @@ export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { toast } = useToast();
 
+  /**
+   * A memoized callback for updating the shapes array.
+   * This is passed down to the canvas to prevent unnecessary re-renders.
+   */
   const handleShapesChange = useCallback((newShapes: Shape[] | ((prev: Shape[]) => Shape[])) => {
     setShapes(newShapes);
   }, []);
 
+  /**
+   * Updates the global drawing settings and applies them to the selected shape, if any.
+   * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
+   */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
     const newFullSettings = { ...settings, ...newSettings };
     setSettings(newFullSettings);
 
+    // If a shape is selected, apply the new settings directly to it.
     if (selectedShapeId) {
       setShapes(prevShapes => 
         prevShapes.map(shape => 
@@ -51,30 +71,41 @@ export default function Home() {
     }
   };
 
+  /**
+   * Clears all shapes from the canvas.
+   */
   const clearCanvas = () => {
     setShapes([]);
     setSelectedShapeId(null);
     toast({ title: 'Canvas Cleared', description: 'Ready for a new masterpiece!' });
   };
   
+  /**
+   * Exports the current canvas content as a PNG image.
+   * It draws the canvas onto a temporary canvas with a white background before exporting.
+   */
   const handleExport = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     
+    // Create a temporary canvas to add a white background for the export
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
     const ctx = tempCanvas.getContext('2d');
     if (!ctx) return;
     
+    // Fill the background
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
+    // Draw the current canvas content on top
     const originalCanvasContext = canvas.getContext('2d');
     if(originalCanvasContext) {
       ctx.drawImage(canvas, 0, 0);
     }
     
+    // Trigger download
     const dataUrl = tempCanvas.toDataURL('image/png');
     const link = document.createElement('a');
     link.href = dataUrl;
@@ -85,6 +116,9 @@ export default function Home() {
     toast({ title: 'Export Successful', description: 'Your drawing has been saved as a PNG.' });
   };
 
+  /**
+   * Saves the current drawing state (the shapes array) as a JSON file.
+   */
   const handleSave = () => {
     const data = JSON.stringify(shapes, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
@@ -99,6 +133,10 @@ export default function Home() {
     toast({ title: 'Drawing Saved', description: 'Your work is safe and sound.' });
   };
   
+  /**
+   * Loads a drawing from a selected JSON file.
+   * @param {React.ChangeEvent<HTMLInputElement>} event - The file input change event.
+   */
   const handleLoad = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -109,6 +147,7 @@ export default function Home() {
         const result = e.target?.result;
         if (typeof result === 'string') {
           const loadedShapes = JSON.parse(result) as Shape[];
+          // Basic validation to ensure the file is an array of shapes
           if (Array.isArray(loadedShapes)) {
             setShapes(loadedShapes);
             setSelectedShapeId(null);
@@ -126,9 +165,15 @@ export default function Home() {
       }
     };
     reader.readAsText(file);
+    // Reset the input value to allow loading the same file again.
     event.target.value = '';
   };
   
+  /**
+   * Handles the automatic refinement of a freehand drawing into a geometric shape.
+   * This is called when drawing with the 'Refiner' tool is completed.
+   * @param {string} shapeId - The ID of the freehand shape to refine.
+   */
   const handleRefineShape = async (shapeId: string) => {
     const selectedShape = shapes.find(s => s.id === shapeId);
     if (!selectedShape || (selectedShape.type !== 'freehand' && selectedShape.type !== 'refiner') || !selectedShape.points) {
@@ -137,45 +182,54 @@ export default function Home() {
     }
     
     try {
+      // 1. Create a temporary canvas to draw the isolated shape for prediction.
       const tempCanvas = document.createElement('canvas');
       const boundingBox = getBoundingBox(selectedShape.points);
-      const padding = 40;
+      const padding = 40; // Add padding around the shape for better prediction
       tempCanvas.width = boundingBox.maxX - boundingBox.minX + padding * 2;
       tempCanvas.height = boundingBox.maxY - boundingBox.minY + padding * 2;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
+      // 2. Draw the shape on the temporary canvas with a white background and black pen,
+      //    as expected by the Teachable Machine model.
       ctx.fillStyle = 'white';
       ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
 
       ctx.strokeStyle = 'black';
-      ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2);
+      ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2); // Use a thick line
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
+      // Adjust coordinates to fit within the temporary canvas
       ctx.moveTo(selectedShape.points[0].x - boundingBox.minX + padding, selectedShape.points[0].y - boundingBox.minY + padding);
       for (let i = 1; i < selectedShape.points.length; i++) {
         ctx.lineTo(selectedShape.points[i].x - boundingBox.minX + padding, selectedShape.points[i].y - boundingBox.minY + padding);
       }
       ctx.stroke();
       
+      // 3. Get the prediction from the TensorFlow model.
       const prediction = await predictShape(tempCanvas);
       
+      // 4. If a valid shape is predicted, replace the freehand drawing with the new shape.
       if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
         let newShape: Shape;
+        
+        // Special handling for square to ensure equal sides.
         if (prediction === 'square') {
             const size = Math.max(selectedShape.width, selectedShape.height);
             newShape = {
                 ...selectedShape,
-                type: 'rectangle', 
+                type: 'rectangle', // Visually a rectangle, but we know it's a square
                 width: size,
                 height: size,
-                points: undefined,
+                points: undefined, // Clear points as it's no longer freehand
             };
         } else {
              newShape = {
                 ...selectedShape,
                 type: prediction as ShapeType,
+                // For lines/arrows, we define the start/end points based on the bounding box.
                 points: (prediction === 'line' || prediction === 'arrow') ? [
                     { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
                     { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
@@ -183,8 +237,9 @@ export default function Home() {
             };
         }
         
+        // Update the state
         setShapes(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));
-        setSelectedShapeId(shapeId);
+        setSelectedShapeId(shapeId); // Keep the new shape selected
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${prediction}.` });
       } else {
          throw new Error('AI did not return a valid shape.');
@@ -195,6 +250,11 @@ export default function Home() {
     }
   };
 
+  /**
+   * A helper function to calculate the bounding box of a set of points.
+   * @param {Array<{x: number, y: number}>} points - The points of the freehand drawing.
+   * @returns The min/max X and Y coordinates.
+   */
   const getBoundingBox = (points: {x: number, y: number}[]) => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     points.forEach(p => {

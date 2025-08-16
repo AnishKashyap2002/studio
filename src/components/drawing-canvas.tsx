@@ -4,16 +4,28 @@ import { forwardRef, useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { Shape, Tool, Point, DrawingSettings } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid'; 
 
+/**
+ * Type definition for the handles used for resizing shapes.
+ */
 type ResizeHandle = 'tl' | 'tr' | 'bl' | 'br';
+
+/**
+ * Represents the state of the user's interaction with the canvas.
+ * This acts as a state machine for mouse events.
+ */
 type InteractionState = {
   action: 'none' | 'drawing' | 'selecting' | 'dragging' | 'resizing' | 'erasing';
   startPoint: Point;
   shapeId: string | null;
-  originalShape: Shape | null;
-  resizeHandle?: ResizeHandle;
-  startConnectorIndex?: number;
+  originalShape: Shape | null; // A copy of the shape at the start of an interaction (drag/resize)
+  resizeHandle?: ResizeHandle; // The specific resize handle being dragged
+  startConnectorIndex?: number; // The index of the connector point where an arrow starts
 };
 
+/**
+ * The core component for all drawing operations. It handles user input (mouse events),
+ * manages the drawing/interaction state, and renders all shapes to the canvas.
+ */
 const DrawingCanvas = forwardRef<
   HTMLCanvasElement,
   {
@@ -28,9 +40,11 @@ const DrawingCanvas = forwardRef<
     onRefineShape: (shapeId: string) => Promise<void>;
   }
 >(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings, onRefineShape }, ref) => {
+  // State for the text input box when editing text on a shape.
   const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
 
+  // A ref to hold the current interaction state, avoiding re-renders on state change.
   const interactionRef = useRef<InteractionState>({ 
     action: 'none', 
     startPoint: { x: 0, y: 0 }, 
@@ -38,18 +52,24 @@ const DrawingCanvas = forwardRef<
     originalShape: null 
   });
   
+  // Focus the text input when it becomes visible.
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
     }
   }, [textInput.visible]);
   
+  /**
+   * The main drawing effect. It runs whenever shapes, selection, or the canvas ref changes.
+   * It clears and redraws the entire canvas.
+   */
   useLayoutEffect(() => {
     const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     
+    // Resize the canvas to fit its parent container if necessary.
     const parent = canvas.parentElement;
     if (parent) {
       const { clientWidth, clientHeight } = parent;
@@ -59,15 +79,19 @@ const DrawingCanvas = forwardRef<
       }
     }
     
+    // Clear the canvas before redrawing.
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
+    // Update the positions of any "sticky" connector arrows.
     const updatedShapes = updateConnectorPositions(shapes);
     if (JSON.stringify(updatedShapes) !== JSON.stringify(shapes)) {
         onShapesChange(updatedShapes);
     }
     
+    // Draw each shape.
     updatedShapes.forEach(shape => drawShape(ctx, shape));
 
+    // If the arrow tool is active, draw connector points on all valid shapes.
     if (tool === 'arrow') {
         updatedShapes.forEach(shape => {
             if (shape.type !== 'arrow' && shape.type !== 'line' && shape.type !== 'freehand') {
@@ -76,12 +100,16 @@ const DrawingCanvas = forwardRef<
         });
     }
     
+    // If a shape is selected, draw its selection box/handles.
     const selectedShape = shapes.find(s => s.id === selectedShapeId);
     if (selectedShape && tool === 'select') {
       drawSelectionBox(ctx, selectedShape);
     }
   }, [shapes, selectedShapeId, ref, onShapesChange, tool]);
   
+  /**
+   * Gets the mouse position relative to the canvas.
+   */
   const getMousePosition = (e: React.MouseEvent<HTMLCanvasElement>): Point => {
     const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
     if (!canvas) return { x: 0, y: 0 };
@@ -92,15 +120,19 @@ const DrawingCanvas = forwardRef<
     };
   };
 
+  /**
+   * Activates the text editing UI for a given shape.
+   */
   const startTextEditing = (shape: Shape, initialText: string = '') => {
     let x, y;
+    // Calculate the center point for the text input.
      if (shape.type === 'text') {
         x = shape.x;
         y = shape.y;
     } else if (shape.points) { // Arrow or Line
         x = (shape.points[0].x + shape.points[1].x) / 2;
         y = (shape.points[0].y + shape.points[1].y) / 2;
-    } else { // Other shapes
+    } else { // Other shapes (rectangle, circle, etc.)
         x = shape.x + shape.width / 2;
         y = shape.y + shape.height / 2;
     }
@@ -114,14 +146,20 @@ const DrawingCanvas = forwardRef<
     });
   }
 
+  /**
+   * Handles the mouse down event to initiate an interaction.
+   * This function sets the initial state for drawing, dragging, resizing, etc.
+   */
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     interactionRef.current.startPoint = pos;
     onSetIsDrawing(true);
     
+    // --- Select Tool Logic ---
     if (tool === 'select') {
       const clickedHandle = findClickedResizeHandle(pos, shapes.find(s => s.id === selectedShapeId));
       if (clickedHandle) {
+          // Start resizing if a handle is clicked.
           interactionRef.current.action = 'resizing';
           interactionRef.current.shapeId = selectedShapeId;
           interactionRef.current.originalShape = shapes.find(s => s.id === selectedShapeId) || null;
@@ -132,25 +170,30 @@ const DrawingCanvas = forwardRef<
       const clickedShape = findClickedShape(pos);
       onSelectShape(clickedShape ? clickedShape.id : null);
       if(clickedShape) {
+        // Start dragging if a shape is clicked.
         interactionRef.current.action = 'dragging';
         interactionRef.current.shapeId = clickedShape.id;
         interactionRef.current.originalShape = { ...clickedShape };
       } else {
+        // Start a selection box if empty space is clicked. (Future feature)
         interactionRef.current.action = 'selecting';
       }
+    // --- Eraser Tool Logic ---
     } else if (tool === 'eraser') {
       interactionRef.current.action = 'erasing';
-      eraseShapesAt(pos);
+      eraseShapesAt(pos); // Erase on click as well as drag
+    // --- Arrow Tool Logic ---
     } else if (tool === 'arrow') {
         const { shape: startShape, connectorIndex } = findClickedConnectorPoint(pos, shapes);
         if (startShape && connectorIndex !== null) {
+            // Start drawing a new arrow from a connector point.
             interactionRef.current.action = 'drawing';
             const connectorPoint = getConnectorPoints(startShape)[connectorIndex];
             const newShape: Shape = {
                 id: uuidv4(),
                 type: 'arrow',
-                points: [connectorPoint, pos],
-                x: 0, y: 0, width: 100, height: 20, // Give some default size for text
+                points: [connectorPoint, pos], // Start and end points
+                x: 0, y: 0, width: 100, height: 20, // Default size for text box
                 ...settings,
                 startShapeId: startShape.id,
                 startConnectorIndex: connectorIndex,
@@ -159,12 +202,15 @@ const DrawingCanvas = forwardRef<
             onSelectShape(newShape.id);
             return;
         }
+    // --- Text Tool Logic ---
     } else if (tool === 'text') {
         const clickedShape = findClickedShape(pos);
         if (clickedShape) {
+            // Edit text on an existing shape.
             onSelectShape(clickedShape.id);
             startTextEditing(clickedShape, clickedShape.text || 'Text');
         } else {
+            // Create a new independent text shape.
             const newShape: Shape = {
                 id: uuidv4(),
                 type: 'text',
@@ -179,7 +225,8 @@ const DrawingCanvas = forwardRef<
             onSelectShape(newShape.id);
             startTextEditing(newShape, 'Text');
         }
-        onSetIsDrawing(false);
+        onSetIsDrawing(false); // Text action is instantaneous
+    // --- Other Drawing Tools Logic ---
     } else {
       interactionRef.current.action = 'drawing';
       const shapeType = (tool === 'pencil' || tool === 'refiner') ? 'freehand' : tool;
@@ -198,14 +245,19 @@ const DrawingCanvas = forwardRef<
     }
   };
 
+  /**
+   * Handles the mouse move event, which updates the state during an interaction.
+   */
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
     const pos = getMousePosition(e);
     
+    // Update shape while drawing
     if (interactionRef.current.action === 'drawing') {
       const currentShape = shapes.find(s => s.id === selectedShapeId);
       if (currentShape) {
         if ((currentShape.type === 'freehand' || tool === 'refiner') && currentShape.points) {
+            // Add points to a freehand line and update its bounding box.
             const updatedPoints = [...currentShape.points, pos];
             const { minX, minY, maxX, maxY } = getBoundingBox(updatedPoints);
             const updatedShape = {
@@ -218,6 +270,7 @@ const DrawingCanvas = forwardRef<
             };
             onShapesChange(shapes.map(s => s.id === updatedShape.id ? updatedShape : s));
         } else if (currentShape.type === 'arrow' && currentShape.points && currentShape.startShapeId) {
+             // Update the end point of a connector arrow, snapping to other connectors if close.
              const { shape: endShape, connectorIndex: endConnectorIndex } = findClickedConnectorPoint(pos, shapes);
              const endPoint = (endShape && endConnectorIndex !== null) ? getConnectorPoints(endShape)[endConnectorIndex] : pos;
              const updatedShape = {
@@ -226,6 +279,7 @@ const DrawingCanvas = forwardRef<
              };
              onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
         } else {
+            // Update the dimensions of a geometric shape being drawn.
             const { startPoint } = interactionRef.current;
             const updatedShape = {
                 ...currentShape,
@@ -240,12 +294,14 @@ const DrawingCanvas = forwardRef<
             onShapesChange(shapes.map(s => s.id === updatedShape.id ? updatedShape : s));
         }
       }
+    // Update shape position while dragging
     } else if (interactionRef.current.action === 'dragging' && interactionRef.current.originalShape) {
         const { originalShape, startPoint } = interactionRef.current;
         const dx = pos.x - startPoint.x;
         const dy = pos.y - startPoint.y;
         
         let updatedShape = { ...originalShape, x: originalShape.x + dx, y: originalShape.y + dy };
+        // If the shape has points (like a freehand line), move all its points.
         if (updatedShape.points && originalShape.points && !updatedShape.startShapeId) { // Don't drag points of connectors
             updatedShape.points = originalShape.points.map(p => ({
                 x: p.x + dx,
@@ -254,29 +310,32 @@ const DrawingCanvas = forwardRef<
         }
         onShapesChange(shapes.map(s => s.id === originalShape.id ? updatedShape : s));
 
+    // Erase shapes while dragging the eraser
     } else if (interactionRef.current.action === 'erasing') {
         eraseShapesAt(pos);
+    // Update shape dimensions while resizing
     } else if (interactionRef.current.action === 'resizing' && interactionRef.current.originalShape && selectedShapeId) {
         const { originalShape, resizeHandle } = interactionRef.current;
         if (!resizeHandle) return;
 
         let { x, y, width, height } = originalShape;
 
-        if (resizeHandle.includes('l')) {
+        // Adjust dimensions based on which handle is being dragged.
+        if (resizeHandle.includes('l')) { // Left handle
             const newX = pos.x;
             const newWidth = width + (x - newX);
-            if (newWidth > 0) {
+            if (newWidth > 0) { // Prevent inverting the shape
                 x = newX;
                 width = newWidth;
             }
         }
-        if (resizeHandle.includes('r')) {
+        if (resizeHandle.includes('r')) { // Right handle
             const newWidth = pos.x - x;
             if (newWidth > 0) {
                 width = newWidth;
             }
         }
-        if (resizeHandle.includes('t')) {
+        if (resizeHandle.includes('t')) { // Top handle
             const newY = pos.y;
             const newHeight = height + (y - newY);
             if (newHeight > 0) {
@@ -284,7 +343,7 @@ const DrawingCanvas = forwardRef<
                 height = newHeight;
             }
         }
-        if (resizeHandle.includes('b')) {
+        if (resizeHandle.includes('b')) { // Bottom handle
            const newHeight = pos.y - y;
             if (newHeight > 0) {
                 height = newHeight;
@@ -296,6 +355,9 @@ const DrawingCanvas = forwardRef<
     }
   };
   
+  /**
+   * Erases any shapes located at a given point.
+   */
   const eraseShapesAt = (pos: Point) => {
     const shapesToErase = new Set<string>();
     shapes.forEach(shape => {
@@ -305,37 +367,46 @@ const DrawingCanvas = forwardRef<
     });
 
     if (shapesToErase.size > 0) {
+      // Filter out the erased shapes and any arrows connected to them.
       onShapesChange(prev => prev.filter(s => !shapesToErase.has(s.id) && s.startShapeId !== Array.from(shapesToErase)[0] && s.endShapeId !== Array.from(shapesToErase)[0]));
       onSelectShape(null);
     }
   }
 
 
+  /**
+   * Handles the mouse up event, finalizing an interaction.
+   */
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     if (interactionRef.current.action === 'drawing' && selectedShapeId) {
         const shape = shapes.find(s => s.id === selectedShapeId);
         if (shape) {
+            // Finalize freehand drawing bounding box.
             if ((shape.type === 'freehand' || tool === 'refiner') && shape.points) {
                 const { minX, minY, maxX, maxY } = getBoundingBox(shape.points);
                 const updatedShape = { ...shape, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
                 onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
 
+                // If using the refiner tool, trigger the AI prediction.
                 if(tool === 'refiner') {
                     onRefineShape(selectedShapeId);
                 }
+            // Finalize a connector arrow.
             } else if (shape.type === 'arrow' && shape.startShapeId) {
                 const { shape: endShape, connectorIndex: endConnectorIndex } = findClickedConnectorPoint(pos, shapes);
                 if (endShape && endConnectorIndex !== null) {
+                    // "Stick" the arrow to the end shape's connector point.
                     const finalShape = { ...shape, endShapeId: endShape.id, endConnectorIndex };
                     onShapesChange(shapes.map(s => s.id === selectedShapeId ? finalShape : s));
                 } else {
-                    // Arrow doesn't end on a connector, remove it
+                    // If the arrow doesn't end on a connector, remove it.
                     onShapesChange(shapes.filter(s => s.id !== selectedShapeId));
                 }
             }
         }
     }
+    // Reset interaction state.
     onSetIsDrawing(false);
     interactionRef.current.action = 'none';
     interactionRef.current.shapeId = null;
@@ -343,6 +414,9 @@ const DrawingCanvas = forwardRef<
     interactionRef.current.resizeHandle = undefined;
   };
   
+  /**
+   * Handles double-click events to start text editing on a shape.
+   */
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     const clickedShape = findClickedShape(pos);
@@ -352,6 +426,9 @@ const DrawingCanvas = forwardRef<
     }
   };
 
+  /**
+   * Updates the text of a shape as the user types in the text input.
+   */
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { shapeId } = textInput;
     
@@ -359,21 +436,33 @@ const DrawingCanvas = forwardRef<
     setTextInput({ ...textInput, value: e.target.value });
   };
   
+  /**
+   * Hides the text input when editing is finished (e.g., on blur or Enter).
+   */
   const finalizeText = () => {
     setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   };
   
+  /**
+   * Keyboard controls for the text input.
+   */
   const handleTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      // Finish editing on Enter (without Shift).
       if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
           finalizeText();
       }
+      // Cancel editing on Escape.
       if (e.key === 'Escape') {
           finalizeText();
       }
   }
 
+  /**
+   * Finds the topmost shape at a given point on the canvas.
+   */
   const findClickedShape = (pos: Point): Shape | null => {
+    // Iterate backwards to find the shape on top.
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
       if (isPointInShape(pos, shape)) {
@@ -383,27 +472,36 @@ const DrawingCanvas = forwardRef<
     return null;
   };
 
+  /**
+   * Finds which resize handle (if any) was clicked on a selected shape.
+   */
   const findClickedResizeHandle = (pos: Point, shape: Shape | null | undefined): ResizeHandle | null => {
     if (!shape) return null;
     const handles = getResizeHandles(shape);
+    const handleRadius = 8; // Clickable area radius
     for (const handle of Object.keys(handles) as ResizeHandle[]) {
         const handlePos = handles[handle];
         const dist = Math.sqrt(Math.pow(pos.x - handlePos.x, 2) + Math.pow(pos.y - handlePos.y, 2));
-        if (dist <= 8) { 
+        if (dist <= handleRadius) { 
             return handle;
         }
     }
     return null;
   }
 
+  /**
+   * Finds which connector point (if any) was clicked on any shape.
+   */
   const findClickedConnectorPoint = (pos: Point, allShapes: Shape[]): { shape: Shape | null; connectorIndex: number | null } => {
+    const handleRadius = 8; // Clickable area radius
     for (const shape of allShapes) {
+        // Connectors are not on lines/arrows/freehand drawings.
         if (shape.type === 'arrow' || shape.type === 'line' || shape.type === 'freehand') continue;
         const connectorPoints = getConnectorPoints(shape);
         for (let i = 0; i < connectorPoints.length; i++) {
             const point = connectorPoints[i];
             const dist = Math.sqrt(Math.pow(pos.x - point.x, 2) + Math.pow(pos.y - point.y, 2));
-            if (dist <= 8) { // 8px handle radius
+            if (dist <= handleRadius) {
                 return { shape, connectorIndex: i };
             }
         }
@@ -411,17 +509,24 @@ const DrawingCanvas = forwardRef<
     return { shape: null, connectorIndex: null };
 };
 
+  /**
+   * Updates the start and end points of connector arrows to ensure they
+   * remain "stuck" to the correct connector points on their parent shapes.
+   */
   const updateConnectorPositions = (currentShapes: Shape[]): Shape[] => {
     let changed = false;
     const updatedShapes = currentShapes.map(shape => {
+      // Check if this shape is a fully connected arrow.
       if (shape.type === 'arrow' && shape.startShapeId && shape.endShapeId && shape.points) {
         const startShape = currentShapes.find(s => s.id === shape.startShapeId);
         const endShape = currentShapes.find(s => s.id === shape.endShapeId);
 
         if (startShape && endShape && shape.startConnectorIndex !== undefined && shape.endConnectorIndex !== undefined) {
+          // Get the current positions of the connector points.
           const startPoint = getConnectorPoints(startShape)[shape.startConnectorIndex];
           const endPoint = getConnectorPoints(endShape)[shape.endConnectorIndex];
           
+          // If the arrow's points don't match the connector points, update them.
           if (!pointsAreEqual(shape.points[0], startPoint) || !pointsAreEqual(shape.points[1], endPoint)) {
             changed = true;
             return { ...shape, points: [startPoint, endPoint] };
@@ -430,6 +535,7 @@ const DrawingCanvas = forwardRef<
       }
       return shape;
     });
+    // Return the updated array only if changes were made.
     return changed ? updatedShapes : currentShapes;
   };
   
@@ -440,16 +546,18 @@ const DrawingCanvas = forwardRef<
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
+        onMouseLeave={handleMouseUp} // End drawing if mouse leaves canvas
         onDoubleClick={handleDoubleClick}
         className="bg-card rounded-lg shadow-inner w-full h-full"
         style={{ cursor: tool === 'eraser' ? 'cell' : tool === 'select' ? 'default' : 'crosshair' }}
       />
+      {/* The text editing textarea, rendered conditionally */}
       {textInput.visible && (() => {
         const editingShape = shapes.find(s => s.id === textInput.shapeId);
         const height = editingShape?.height || 20;
-        const fontSize = 16; // From inline style
-        const lineHeight = 1.2; // From inline style
+        const fontSize = 16;
+        const lineHeight = 1.2;
+        // Calculate padding to vertically center the text in the textarea
         const paddingTop = (height - (fontSize * lineHeight)) / 2;
 
         return (
@@ -463,6 +571,7 @@ const DrawingCanvas = forwardRef<
               position: 'absolute',
               left: textInput.x,
               top: textInput.y,
+              // This transform centers the textarea on its x, y coordinates
               transform: 'translate(-50%, -50%)',
               width: editingShape?.width || 100,
               height: height,
@@ -488,8 +597,14 @@ const DrawingCanvas = forwardRef<
 DrawingCanvas.displayName = 'DrawingCanvas';
 export { DrawingCanvas };
 
+// --- Drawing and Helper Functions ---
+
+/**
+ * Draws a single shape onto the canvas context.
+ * This is the main rendering function for all shape types.
+ */
 function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
-  ctx.save();
+  ctx.save(); // Save the current canvas state
   ctx.strokeStyle = shape.strokeColor;
   ctx.fillStyle = shape.fillColor;
   ctx.lineWidth = shape.strokeWidth;
@@ -535,14 +650,16 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
         const fromy = shape.points[0].y;
         const tox = shape.points[1].x;
         const toy = shape.points[1].y;
-        const headlen = Math.max(10, shape.strokeWidth * 3);
+        const headlen = Math.max(10, shape.strokeWidth * 3); // Arrowhead size
         const dx = tox - fromx;
         const dy = toy - fromy;
         const angle = Math.atan2(dy, dx);
+        // Draw the line
         ctx.moveTo(fromx, fromy);
         ctx.lineTo(tox, toy);
-        ctx.stroke(); // Stroke the line first
-        ctx.beginPath(); // Start a new path for the arrowhead
+        ctx.stroke();
+        // Draw the arrowhead
+        ctx.beginPath();
         ctx.moveTo(tox, toy);
         ctx.lineTo(tox - headlen * Math.cos(angle - Math.PI / 6), toy - headlen * Math.sin(angle - Math.PI / 6));
         ctx.moveTo(tox, toy);
@@ -551,9 +668,11 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       }
       break;
     case 'text':
+      // The text shape itself has no visible elements; its text is drawn below.
       break;
   }
 
+  // Apply fill and stroke for closed shapes
   if (shape.type !== 'freehand' && shape.type !== 'text' && shape.type !== 'refiner' && shape.type !== 'line' && shape.type !== 'arrow') {
     if (shape.fillColor && shape.fillColor !== 'transparent') {
       ctx.fill();
@@ -563,6 +682,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
   }
 
+  // Draw text on any shape that has it.
   if (shape.text) {
     ctx.fillStyle = shape.strokeColor;
     ctx.font = '16px sans-serif';
@@ -570,6 +690,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.textBaseline = 'middle';
     let centerX, centerY;
     
+    // Calculate the center point for the text.
     if ((shape.type === 'arrow' || shape.type === 'line') && shape.points) {
       centerX = (shape.points[0].x + shape.points[1].x) / 2;
       centerY = (shape.points[0].y + shape.points[1].y) / 2;
@@ -584,21 +705,27 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.fillText(shape.text, centerX, centerY);
   }
 
-  ctx.restore();
+  ctx.restore(); // Restore the canvas state
 }
 
+/**
+ * Calculates the positions of the four resize handles for a shape.
+ */
 function getResizeHandles(shape: Shape) {
     return {
-        tl: { x: shape.x, y: shape.y },
-        tr: { x: shape.x + shape.width, y: shape.y },
-        bl: { x: shape.x, y: shape.y + shape.height },
-        br: { x: shape.x + shape.width, y: shape.y + shape.height },
+        tl: { x: shape.x, y: shape.y }, // Top-left
+        tr: { x: shape.x + shape.width, y: shape.y }, // Top-right
+        bl: { x: shape.x, y: shape.y + shape.height }, // Bottom-left
+        br: { x: shape.x + shape.width, y: shape.y + shape.height }, // Bottom-right
     };
 }
 
+/**
+ * Calculates the positions of the connector points for a shape.
+ */
 function getConnectorPoints(shape: Shape): Point[] {
     const { x, y, width, height } = shape;
-    // For circle, adjust to bounding box of the ellipse
+    // Special handling for circles (ellipse)
     if (shape.type === 'circle') {
         const cx = x + width / 2;
         const cy = y + height / 2;
@@ -611,6 +738,7 @@ function getConnectorPoints(shape: Shape): Point[] {
             { x: cx - rx, y: cy }, // Left
         ];
     }
+    // Special handling for triangles
     if (shape.type === 'triangle') {
         return [
             { x: x + width / 2, y: y }, // Top
@@ -618,6 +746,7 @@ function getConnectorPoints(shape: Shape): Point[] {
             { x: x, y: y + height }, // Bottom-left
         ]
     }
+    // Default for rectangles/squares
     return [
         { x: x + width / 2, y: y },          // Top
         { x: x + width, y: y + height / 2 },  // Right
@@ -626,6 +755,9 @@ function getConnectorPoints(shape: Shape): Point[] {
     ];
 }
 
+/**
+ * Draws the circular connector points on a shape.
+ */
 function drawConnectorPoints(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.save();
     ctx.fillStyle = 'hsl(var(--accent))';
@@ -638,30 +770,34 @@ function drawConnectorPoints(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.restore();
 }
 
+/**
+ * Draws the selection indicator around a shape.
+ * This can be a bounding box with resize handles or handles on the endpoints of lines/arrows.
+ */
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
   ctx.strokeStyle = 'hsl(var(--primary))';
   ctx.fillStyle = 'hsl(var(--primary))';
   ctx.lineWidth = 1;
   
+  // For arrows and lines, draw handles at the start and end points.
   if (shape.type === 'arrow' || shape.type === 'line') {
       if (shape.points) {
         ctx.setLineDash([]);
-        // Draw circles at the start and end points for arrows/lines
         shape.points.forEach(p => {
             ctx.beginPath();
             ctx.arc(p.x, p.y, 6, 0, 2 * Math.PI);
             ctx.fill();
         });
       }
+  // For all other shapes, draw a dashed bounding box with resize handles and connector points.
   } else {
-    // For all other shapes, draw bounding box, resize handles, and connector points
     const padding = 4;
-    ctx.setLineDash([4, 4]);
+    ctx.setLineDash([4, 4]); // Dashed line style
     ctx.strokeRect(shape.x - padding, shape.y - padding, shape.width + padding*2, shape.height + padding*2);
     ctx.setLineDash([]);
 
-    // Draw resize handles
+    // Draw resize handles.
     const handles = getResizeHandles(shape);
     Object.values(handles).forEach(handle => {
       ctx.beginPath();
@@ -669,23 +805,31 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
       ctx.fill();
     });
 
+    // Also draw connector points when a shape is selected with the select tool.
     drawConnectorPoints(ctx, shape);
   }
 
   ctx.restore();
 }
 
+/**
+ * Calculates the bounding box for a set of points (e.g., a freehand line).
+ */
 function getBoundingBox(points: Point[]) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const point of points) {
         minX = Math.min(minX, point.x);
-        minY = Math.min(minY, point.y);
-        maxX = Math.max(maxX, point.x);
-        maxY = Math.max(maxY, point.y);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
     }
     return { minX, minY, maxX, maxY };
 }
 
+/**
+ * Checks if a given point is inside or on the edge of a shape.
+ * Used for shape selection and erasing.
+ */
 function isPointInShape(p: Point, shape: Shape): boolean {
     const padding = 5 + shape.strokeWidth; // Add padding for easier selection
     switch (shape.type) {
@@ -699,9 +843,11 @@ function isPointInShape(p: Point, shape: Shape): boolean {
             const centerY = shape.y + shape.height / 2;
             const rx = shape.width / 2 + padding;
             const ry = shape.height / 2 + padding;
+            // Use the equation for an ellipse to check if the point is inside.
             return (Math.pow(p.x - centerX, 2) / Math.pow(rx, 2) +
                     Math.pow(p.y - centerY, 2) / Math.pow(ry, 2)) <= 1;
         case 'triangle':
+            // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
             const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
             const p3 = { x: shape.x, y: shape.y + shape.height };
@@ -709,17 +855,17 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'line':
         case 'arrow':
             if (!shape.points) return false;
-            // Check distance from point to line segment
+            // Check the distance from the point to the line segment.
             const [start, end] = shape.points;
             const lenSq = Math.pow(end.x - start.x, 2) + Math.pow(end.y - start.y, 2);
             if (lenSq === 0) return Math.sqrt(Math.pow(p.x - start.x, 2) + Math.pow(p.y - start.y, 2)) < padding;
             let t = ((p.x - start.x) * (end.x - start.x) + (p.y - start.y) * (end.y - start.y)) / lenSq;
-            t = Math.max(0, Math.min(1, t));
+            t = Math.max(0, Math.min(1, t)); // Clamp t to the segment
             const projectionX = start.x + t * (end.x - start.x);
             const projectionY = start.y + t * (end.y - start.y);
             return Math.sqrt(Math.pow(p.x - projectionX, 2) + Math.pow(p.y - projectionY, 2)) < padding;
         case 'freehand':
-            // Simple bounding box check
+            // For freehand, a simple bounding box check is sufficient for now.
             return (p.x >= shape.x - padding && p.x <= shape.x + shape.width + padding &&
                     p.y >= shape.y - padding && p.y <= shape.y + shape.height + padding);
         default:
@@ -727,6 +873,9 @@ function isPointInShape(p: Point, shape: Shape): boolean {
     }
 }
 
+/**
+ * Helper function to check if a point is inside a triangle.
+ */
 function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean {
     const d1 = sign(pt, v1, v2);
     const d2 = sign(pt, v2, v3);
@@ -736,11 +885,14 @@ function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean 
     return !(has_neg && has_pos);
 }
 
+/**
+ * Helper function for `isPointInTriangle`.
+ */
 function sign(p1: Point, p2: Point, p3: Point): number {
     return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
 }
 
+/**
+ * Checks if two points are identical.
+ */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
-
-    
-    
