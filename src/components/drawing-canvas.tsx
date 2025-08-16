@@ -93,12 +93,24 @@ const DrawingCanvas = forwardRef<
   };
 
   const startTextEditing = (shape: Shape, initialText: string = '') => {
+    let x = shape.x;
+    let y = shape.y;
+    if (shape.type === 'arrow' || shape.type === 'line') {
+      if(shape.points) {
+        x = (shape.points[0].x + shape.points[1].x) / 2 - shape.width / 2;
+        y = (shape.points[0].y + shape.points[1].y) / 2 - shape.height / 2;
+      }
+    } else {
+        x = shape.x + shape.width / 2;
+        y = shape.y + shape.height / 2;
+    }
+    
     setTextInput({
-      visible: true,
-      x: shape.x,
-      y: shape.y,
-      value: shape.text || initialText,
-      shapeId: shape.id,
+        visible: true,
+        x: x,
+        y: y,
+        value: shape.text || initialText,
+        shapeId: shape.id,
     });
   }
 
@@ -138,7 +150,7 @@ const DrawingCanvas = forwardRef<
                 id: uuidv4(),
                 type: 'arrow',
                 points: [connectorPoint, pos],
-                x: 0, y: 0, width: 0, height: 0, // Temporary values
+                x: 0, y: 0, width: 100, height: 20, // Give some default size for text
                 ...settings,
                 startShapeId: startShape.id,
                 startConnectorIndex: connectorIndex,
@@ -328,7 +340,7 @@ const DrawingCanvas = forwardRef<
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
     const clickedShape = findClickedShape(pos);
-    if (clickedShape && clickedShape.type !== 'arrow' && clickedShape.type !== 'line') {
+    if (clickedShape) {
       onSelectShape(clickedShape.id);
       startTextEditing(clickedShape, clickedShape.text || 'Text');
     }
@@ -438,6 +450,7 @@ const DrawingCanvas = forwardRef<
             position: 'absolute',
             left: textInput.x,
             top: textInput.y,
+            transform: 'translate(-50%, -50%)',
             width: shapes.find(s => s.id === textInput.shapeId)?.width,
             height: shapes.find(s => s.id === textInput.shapeId)?.height,
             border: 'none',
@@ -543,8 +556,14 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.font = '16px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const centerX = shape.x + shape.width / 2;
-    const centerY = shape.y + shape.height / 2;
+    let centerX = shape.x + shape.width / 2;
+    let centerY = shape.y + shape.height / 2;
+    
+    if ((shape.type === 'arrow' || shape.type === 'line') && shape.points) {
+      centerX = (shape.points[0].x + shape.points[1].x) / 2;
+      centerY = (shape.points[0].y + shape.points[1].y) / 2;
+    }
+    
     ctx.fillText(shape.text, centerX, centerY);
   }
 
@@ -705,3 +724,5 @@ function sign(p1: Point, p2: Point, p3: Point): number {
 }
 
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    
