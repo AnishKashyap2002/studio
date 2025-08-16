@@ -17,7 +17,8 @@ import {
   Eraser,
   Minus,
   ArrowRight,
-  Type
+  Type,
+  Wand2,
 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import type { Tool, DrawingSettings, Shape } from '@/lib/types';
@@ -38,8 +39,6 @@ interface ToolbarProps {
   onSave: () => void;
   onLoad: (e: ChangeEvent<HTMLInputElement>) => void;
   onClear: () => void;
-  onRefine: () => void;
-  isRefining: boolean;
   selectedShape: Shape | null;
 }
 
@@ -52,8 +51,6 @@ export function Toolbar({
   onSave,
   onLoad,
   onClear,
-  onRefine,
-  isRefining,
   selectedShape,
 }: ToolbarProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -62,9 +59,6 @@ export function Toolbar({
     fileInputRef.current?.click();
   };
 
-  const isRefinable = selectedShape?.type === 'freehand';
-
-  // Use selected shape's settings if available, otherwise global settings
   const currentSettings = {
     strokeColor: selectedShape?.strokeColor ?? settings.strokeColor,
     fillColor: selectedShape?.fillColor ?? settings.fillColor,
@@ -89,6 +83,9 @@ export function Toolbar({
           </ToolbarButton>
           <ToolbarButton tooltip="Pencil (P)" isActive={tool === 'pencil'} onClick={() => onToolChange('pencil')}>
             <Pencil className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Refiner (A)" isActive={tool === 'refiner'} onClick={() => onToolChange('refiner')}>
+            <Wand2 className="w-5 h-5" />
           </ToolbarButton>
           <ToolbarButton tooltip="Eraser (E)" isActive={tool === 'eraser'} onClick={() => onToolChange('eraser')}>
             <Eraser className="w-5 h-5" />
@@ -148,16 +145,6 @@ export function Toolbar({
             <span className="text-sm font-mono w-8 text-center">{currentSettings.strokeWidth}</span>
           </div>
         </div>
-      </div>
-
-      <Separator />
-
-      <div className="flex flex-col gap-3 px-2">
-        <Label className="text-xs text-muted-foreground">AI Actions</Label>
-        <Button onClick={onRefine} disabled={!isRefinable || isRefining} className="w-full">
-          {isRefining ? <Loader className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
-          <span className="ml-2">{isRefining ? 'Refining...' : 'Auto-Refine Selected'}</span>
-        </Button>
       </div>
 
       <div className="mt-auto">

@@ -23,7 +23,6 @@ export default function Home() {
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
-  const [isRefining, setIsRefining] = useState(false);
 
   const [settings, setSettings] = useState<DrawingSettings>({
     strokeColor: '#000000',
@@ -62,7 +61,6 @@ export default function Home() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     
-    // Create a temporary canvas to draw shapes on a white background
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -72,7 +70,6 @@ export default function Home() {
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
 
-    // This is a simplified draw - ideally we'd re-use the drawing logic
     const originalCanvasContext = canvas.getContext('2d');
     if(originalCanvasContext) {
       ctx.drawImage(canvas, 0, 0);
@@ -112,7 +109,6 @@ export default function Home() {
         const result = e.target?.result;
         if (typeof result === 'string') {
           const loadedShapes = JSON.parse(result) as Shape[];
-          // Basic validation
           if (Array.isArray(loadedShapes)) {
             setShapes(loadedShapes);
             setSelectedShapeId(null);
@@ -130,23 +126,15 @@ export default function Home() {
       }
     };
     reader.readAsText(file);
-    // Reset input value to allow loading the same file again
     event.target.value = '';
   };
   
-  const handleRefine = async () => {
-    if (!selectedShapeId) {
-      toast({ variant: 'destructive', title: 'No shape selected', description: 'Please select a freehand shape to refine.' });
-      return;
-    }
-    
-    const selectedShape = shapes.find(s => s.id === selectedShapeId);
-    if (!selectedShape || selectedShape.type !== 'freehand' || !selectedShape.points) {
+  const handleRefineShape = async (shapeId: string) => {
+    const selectedShape = shapes.find(s => s.id === shapeId);
+    if (!selectedShape || (selectedShape.type !== 'freehand' && selectedShape.type !== 'refiner') || !selectedShape.points) {
       toast({ variant: 'destructive', title: 'Invalid Shape', description: 'Only freehand drawings can be refined.' });
       return;
     }
-    
-    setIsRefining(true);
     
     try {
       const tempCanvas = document.createElement('canvas');
@@ -157,16 +145,14 @@ export default function Home() {
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
-      // Draw the shape on the temporary canvas
-      ctx.fillStyle = 'white'; // White background
+      ctx.fillStyle = 'white';
       ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
 
-      ctx.strokeStyle = 'black'; // Black drawing
+      ctx.strokeStyle = 'black';
       ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      // Adjust points to be relative to the temporary canvas
       ctx.moveTo(selectedShape.points[0].x - boundingBox.minX + padding, selectedShape.points[0].y - boundingBox.minY + padding);
       for (let i = 1; i < selectedShape.points.length; i++) {
         ctx.lineTo(selectedShape.points[i].x - boundingBox.minX + padding, selectedShape.points[i].y - boundingBox.minY + padding);
@@ -181,7 +167,7 @@ export default function Home() {
             const size = Math.max(selectedShape.width, selectedShape.height);
             newShape = {
                 ...selectedShape,
-                type: 'rectangle', // Visually a square, but uses rectangle drawing logic
+                type: 'rectangle', 
                 width: size,
                 height: size,
                 points: undefined,
@@ -197,16 +183,15 @@ export default function Home() {
             };
         }
         
-        setShapes(prevShapes => prevShapes.map(s => s.id === selectedShapeId ? newShape : s));
+        setShapes(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));
+        setSelectedShapeId(shapeId);
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${prediction}.` });
       } else {
          throw new Error('AI did not return a valid shape.');
       }
     } catch (error) {
       console.error('Refinement failed:', error);
-      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'The AI could not identify your shape. Please try drawing it more clearly.' });
-    } finally {
-      setIsRefining(false);
+      toast({ variant: 'destructive', title: 'Refinement Failed', description: 'Could not identify the shape. Please try drawing it more clearly.' });
     }
   };
 
@@ -234,8 +219,6 @@ export default function Home() {
             onSave={handleSave}
             onLoad={handleLoad}
             onClear={clearCanvas}
-            onRefine={handleRefine}
-            isRefining={isRefining}
             selectedShape={shapes.find(s => s.id === selectedShapeId) || null}
           />
           <div className="flex-1 flex items-center justify-center p-4 bg-background">
@@ -249,6 +232,7 @@ export default function Home() {
               isDrawing={isDrawing}
               onSetIsDrawing={setIsDrawing}
               settings={settings}
+              onRefineShape={handleRefineShape}
             />
           </div>
         </main>

@@ -14,8 +14,9 @@ const DrawingCanvas = forwardRef<
     isDrawing: boolean;
     onSetIsDrawing: (isDrawing: boolean) => void;
     settings: DrawingSettings;
+    onRefineShape: (shapeId: string) => Promise<void>;
   }
->(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings }, ref) => {
+>(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings, onRefineShape }, ref) => {
   const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -69,7 +70,7 @@ const DrawingCanvas = forwardRef<
   };
 
   const startTextEditing = (shape: Shape, initialText: string = 'Text') => {
-    if (shape.type === 'text' || shape.parentId) { // It's a text shape itself or attached text
+    if (shape.type === 'text' || shape.parentId) { 
       setTextInput({
         visible: true,
         x: shape.x,
@@ -77,17 +78,17 @@ const DrawingCanvas = forwardRef<
         value: shape.text || '',
         shapeId: shape.id,
       });
-    } else { // It's a geometric shape, add text to it
+    } else { 
       const newTextShape: Shape = {
         id: uuidv4(),
         type: 'text',
         text: initialText,
         x: shape.x + shape.width / 2,
         y: shape.y + shape.height / 2,
-        width: 0, height: 0, // Will be calculated
+        width: 0, height: 0, 
         ...settings,
         parentId: shape.id,
-        fillColor: 'transparent' // Text should not obscure parent shape
+        fillColor: 'transparent' 
       };
       onShapesChange(prev => [...prev, newTextShape]);
       setTextInput({
@@ -119,10 +120,8 @@ const DrawingCanvas = forwardRef<
     } else if (tool === 'text') {
         const clickedShape = findClickedShape(pos);
         if (clickedShape && clickedShape.type !== 'text') {
-           // Add text to an existing shape
            startTextEditing(clickedShape, 'Text');
         } else {
-            // Create a new independent text shape
             const newShape: Shape = {
                 id: uuidv4(),
                 type: 'text',
@@ -140,11 +139,11 @@ const DrawingCanvas = forwardRef<
         onSetIsDrawing(false);
     } else {
       interactionRef.current.action = 'drawing';
-      const shapeType = tool === 'pencil' ? 'freehand' : tool;
+      const shapeType = (tool === 'pencil' || tool === 'refiner') ? 'freehand' : tool;
       const newShape: Shape = {
         id: uuidv4(),
         type: shapeType,
-        points: shapeType === 'freehand' ? [pos] : undefined,
+        points: (shapeType === 'freehand' || tool === 'refiner') ? [pos] : undefined,
         x: pos.x,
         y: pos.y,
         width: 0,
@@ -163,7 +162,7 @@ const DrawingCanvas = forwardRef<
     if (interactionRef.current.action === 'drawing') {
       const currentShape = shapes.find(s => s.id === selectedShapeId);
       if (currentShape) {
-        if (currentShape.type === 'freehand' && currentShape.points) {
+        if ((currentShape.type === 'freehand' || tool === 'refiner') && currentShape.points) {
             const updatedPoints = [...currentShape.points, pos];
             const { minX, minY, maxX, maxY } = getBoundingBox(updatedPoints);
             const updatedShape = {
@@ -206,7 +205,6 @@ const DrawingCanvas = forwardRef<
             }));
         }
         
-        // Drag associated text shape
         const associatedText = shapes.find(s => s.parentId === originalShape.id);
         if (associatedText) {
             const updatedText = { ...associatedText, x: associatedText.x + dx, y: associatedText.y + dy };
@@ -225,7 +223,6 @@ const DrawingCanvas = forwardRef<
       if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
           pos.y >= shape.y && pos.y <= shape.y + shape.height) {
         shapesToErase.add(shape.id);
-        // If we erase a parent, erase its text too
         const childText = shapes.find(s => s.parentId === shape.id);
         if (childText) {
           shapesToErase.add(childText.id);
@@ -242,10 +239,14 @@ const DrawingCanvas = forwardRef<
   const handleMouseUp = () => {
     if (interactionRef.current.action === 'drawing' && selectedShapeId) {
         const shape = shapes.find(s => s.id === selectedShapeId);
-        if (shape && shape.type === 'freehand' && shape.points) {
+        if (shape && (shape.type === 'freehand' || tool === 'refiner') && shape.points) {
             const { minX, minY, maxX, maxY } = getBoundingBox(shape.points);
             const updatedShape = { ...shape, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
             onShapesChange(shapes.map(s => s.id === selectedShapeId ? updatedShape : s));
+
+            if(tool === 'refiner') {
+                onRefineShape(selectedShapeId);
+            }
         }
     }
     onSetIsDrawing(false);
@@ -281,7 +282,6 @@ const DrawingCanvas = forwardRef<
 
                     let newX = s.x;
                     let newY = s.y;
-                    // Center the text block if it's attached to a parent
                     if (s.parentId) {
                         const parent = prev.find(p => p.id === s.parentId);
                         if (parent) {
@@ -307,7 +307,6 @@ const DrawingCanvas = forwardRef<
   }
 
   const findClickedShape = (pos: Point): Shape | null => {
-    // Check for text shapes first, as they might be on top
     const textShapes = shapes.filter(s => s.type === 'text');
     for (let i = textShapes.length - 1; i >= 0; i--) {
         const shape = textShapes[i];
@@ -316,10 +315,9 @@ const DrawingCanvas = forwardRef<
             return shape;
         }
     }
-    // Then check other shapes
     for (let i = shapes.length - 1; i >= 0; i--) {
       const shape = shapes[i];
-      if (shape.type === 'text') continue; // Already checked
+      if (shape.type === 'text') continue; 
       if (pos.x >= shape.x && pos.x <= shape.x + shape.width &&
           pos.y >= shape.y && pos.y <= shape.y + shape.height) {
         return shape;
@@ -384,6 +382,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
   
   switch (shape.type) {
     case 'freehand':
+    case 'refiner':
       if (shape.points && shape.points.length > 0) {
         ctx.moveTo(shape.points[0].x, shape.points[0].y);
         for (let i = 1; i < shape.points.length; i++) {
@@ -432,7 +431,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       break;
     case 'text':
       ctx.font = '16px sans-serif';
-      ctx.fillStyle = shape.strokeColor; // Text color from stroke color
+      ctx.fillStyle = shape.strokeColor; 
       if (shape.text) {
           const lines = shape.text.split('\n');
           lines.forEach((line, i) => {
@@ -442,7 +441,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       break;
   }
 
-  if (shape.type !== 'freehand' && shape.type !== 'text') {
+  if (shape.type !== 'freehand' && shape.type !== 'text' && shape.type !== 'refiner') {
     if (shape.fillColor && shape.fillColor !== 'transparent') {
       ctx.fill();
     }

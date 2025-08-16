@@ -3,7 +3,7 @@ export type Point = {
   y: number;
 };
 
-export type Tool = 'select' | 'pencil' | 'eraser' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text';
+export type Tool = 'select' | 'pencil' | 'refiner' | 'eraser' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text';
 
 export type ShapeType = 'freehand' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text' | 'square';
 export type IdentifiedShape = 'circle' | 'square' | 'triangle' | 'rectangle' | 'line' | 'arrow';
