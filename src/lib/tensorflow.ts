@@ -4,20 +4,34 @@ import * as tf from '@tensorflow/tfjs';
 
 let model: tf.LayersModel | null = null;
 let metadata: any = null;
+let modelLoadingPromise: Promise<void> | null = null;
 
 const modelURL = '/model/model.json';
 const metadataURL = '/model/metadata.json';
 
 async function loadModel() {
   if (model) return; // Model already loaded
-  try {
-    model = await tf.loadLayersModel(modelURL);
-    const response = await fetch(metadataURL);
-    metadata = await response.json();
-  } catch (e) {
-    console.error('Failed to load model:', e);
-  }
+  if (modelLoadingPromise) return modelLoadingPromise; // Model is loading
+
+  modelLoadingPromise = (async () => {
+    try {
+      model = await tf.loadLayersModel(modelURL);
+      const response = await fetch(metadataURL);
+      metadata = await response.json();
+      console.log('Model and metadata loaded successfully');
+    } catch (e) {
+      console.error('Failed to load model:', e);
+      // Reset promise to allow retrying
+      modelLoadingPromise = null;
+    }
+  })();
+  
+  return modelLoadingPromise;
 }
+
+// Start loading the model as soon as the app loads
+loadModel();
+
 
 export async function predictShape(canvas: HTMLCanvasElement): Promise<string | null> {
   await loadModel();
@@ -27,28 +41,19 @@ export async function predictShape(canvas: HTMLCanvasElement): Promise<string | 
   }
 
   const { imageSize, labels } = metadata;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   
   // Preprocess the image
-  const tensor = tf.browser.fromPixels(imageData)
+  const tensor = tf.browser.fromPixels(canvas)
     .resizeNearestNeighbor([imageSize, imageSize])
+    .mean(2) // Grayscale
     .toFloat()
-    .expandDims();
+    .expandDims(0)
+    .expandDims(-1); // Add channel dimension
     
-  // The model expects a transparent background to be represented as black (0,0,0)
-  // not white (255,255,255) if it was trained that way.
-  // Assuming the model was trained with black background and white drawing.
-  const processedTensor = tensor.mean(3, true).div(255.0);
-
-
-  const predictions = model.predict(processedTensor) as tf.Tensor;
+  const predictions = model.predict(tensor) as tf.Tensor;
   const scores = await predictions.data();
   predictions.dispose();
   tensor.dispose();
-  processedTensor.dispose();
 
   let maxScore = 0;
   let predictedClass = '';
@@ -59,6 +64,8 @@ export async function predictShape(canvas: HTMLCanvasElement): Promise<string | 
     }
   }
 
+  console.log(`Predicted: ${predictedClass} with score ${maxScore}`);
+
   // Map the output to our app's shape types
   switch (predictedClass.toLowerCase()) {
     case 'ellipse':
@@ -68,10 +75,9 @@ export async function predictShape(canvas: HTMLCanvasElement): Promise<string | 
     case 'triangle':
         return 'triangle';
     default:
-        // Also handle cases where the model might output other things
         if (['square', 'line', 'arrow'].includes(predictedClass.toLowerCase())) {
             return predictedClass.toLowerCase();
         }
-        return null;
+        return null; // Return null if prediction is not in our list
   }
 }

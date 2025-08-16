@@ -151,18 +151,18 @@ export default function Home() {
     try {
       const tempCanvas = document.createElement('canvas');
       const boundingBox = getBoundingBox(selectedShape.points);
-      const padding = 20; // Padding to ensure the whole shape is visible
+      const padding = 40; // More padding
       tempCanvas.width = boundingBox.maxX - boundingBox.minX + padding * 2;
       tempCanvas.height = boundingBox.maxY - boundingBox.minY + padding * 2;
       const ctx = tempCanvas.getContext('2d');
       if (!ctx) throw new Error('Could not create temporary canvas context');
 
-      // Draw the shape on the temporary canvas with a white line on black background
-      ctx.fillStyle = '#000000'; // Black background
+      // Draw the shape on the temporary canvas
+      ctx.fillStyle = 'black'; // Black background
       ctx.fillRect(0,0,tempCanvas.width, tempCanvas.height);
 
-      ctx.strokeStyle = '#FFFFFF'; // White drawing
-      ctx.lineWidth = 15; // Thicker line for better recognition
+      ctx.strokeStyle = 'white'; // White drawing
+      ctx.lineWidth = Math.max(8, selectedShape.strokeWidth * 2); // Thicker line
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -177,7 +177,6 @@ export default function Home() {
       
       if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
         let newShape: Shape;
-
         if (prediction === 'square') {
             const size = Math.max(selectedShape.width, selectedShape.height);
             newShape = {
@@ -191,12 +190,7 @@ export default function Home() {
              newShape = {
                 ...selectedShape,
                 type: prediction as ShapeType,
-                x: selectedShape.x,
-                y: selectedShape.y,
-                width: selectedShape.width,
-                height: selectedShape.height,
                 points: (prediction === 'line' || prediction === 'arrow') ? [
-                    // Create points for the start and end of the line/arrow based on bounding box
                     { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
                     { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
                 ] : undefined,
