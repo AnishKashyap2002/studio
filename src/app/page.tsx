@@ -65,19 +65,22 @@ export default function Home() {
 
     // If a shape is selected, apply settings to it.
     if (selectedShapeId) {
-      setShapes(prevShapes => 
+      setShapes(prevShapes =>
         prevShapes.map(shape => {
           if (shape.id === selectedShapeId) {
             // If we are in text editing mode, apply settings to the text properties.
             if (isTextEditing) {
-              return { 
-                ...shape, 
-                // Use strokeColor for text color, fillColor for text background
-                textColor: newSettings.strokeColor ?? shape.textColor, 
-                textFillColor: newSettings.fillColor ?? shape.textFillColor,
-                // The main strokeWidth will control the text's border width.
-                strokeWidth: newSettings.strokeWidth ?? shape.strokeWidth,
-              };
+              const updatedShape = { ...shape };
+              if (newSettings.strokeColor !== undefined) {
+                  updatedShape.textColor = newSettings.strokeColor;
+              }
+              if (newSettings.fillColor !== undefined) {
+                  updatedShape.textFillColor = newSettings.fillColor;
+              }
+              if (newSettings.strokeWidth !== undefined) {
+                  updatedShape.strokeWidth = newSettings.strokeWidth;
+              }
+              return updatedShape;
             } else {
               // Otherwise, apply to the shape itself.
               return { ...shape, ...newSettings };
@@ -306,3 +309,5 @@ export default function Home() {
     </TooltipProvider>
   );
 }
+
+    
