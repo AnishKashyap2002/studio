@@ -44,6 +44,7 @@ interface ToolbarProps {
   onLoad: (e: ChangeEvent<HTMLInputElement>) => void; // Callback to load a drawing from a JSON file.
   onClear: () => void; // Callback to clear the canvas.
   selectedShape: Shape | null; // The currently selected shape, if any.
+  isTextEditing: boolean; // Whether text is currently being edited.
 }
 
 /**
@@ -60,6 +61,7 @@ export function Toolbar({
   onLoad,
   onClear,
   selectedShape,
+  isTextEditing,
 }: ToolbarProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -68,13 +70,15 @@ export function Toolbar({
     fileInputRef.current?.click();
   };
 
-  // Determines the current settings to display. If a shape is selected,
-  // its properties are shown. Otherwise, the global settings are shown.
+  // Determines the current settings to display. 
+  // If editing text, it shows the text's styling.
+  // If a shape is selected, its properties are shown. 
+  // Otherwise, the global settings are shown.
   const currentSettings = {
-    strokeColor: tool === 'select' && selectedShape ? selectedShape.strokeColor : settings.strokeColor,
-    fillColor: tool === 'select' && selectedShape ? selectedShape.fillColor : settings.fillColor,
-    strokeWidth: tool === 'select' && selectedShape ? selectedShape.strokeWidth : settings.strokeWidth,
-    strokeStyle: tool === 'select' && selectedShape ? selectedShape.strokeStyle : settings.strokeStyle,
+    strokeColor: isTextEditing && selectedShape ? selectedShape.textColor : (selectedShape ? selectedShape.strokeColor : settings.strokeColor),
+    fillColor: isTextEditing && selectedShape ? selectedShape.textFillColor : (selectedShape ? selectedShape.fillColor : settings.fillColor),
+    strokeWidth: selectedShape ? selectedShape.strokeWidth : settings.strokeWidth,
+    strokeStyle: selectedShape ? selectedShape.strokeStyle : settings.strokeStyle,
   };
 
 
@@ -130,27 +134,27 @@ export function Toolbar({
       <div className="flex flex-col gap-4 px-2">
         <Label className="text-xs text-muted-foreground">Styling</Label>
         <div className="flex items-center justify-between">
-          <Label htmlFor="stroke-color" className="text-sm">{tool === 'text' ? 'Text Color' : 'Stroke'}</Label>
+          <Label htmlFor="stroke-color" className="text-sm">{isTextEditing ? 'Text Color' : 'Stroke'}</Label>
           <ColorPicker
-            color={currentSettings.strokeColor}
+            color={currentSettings.strokeColor ?? '#000000'}
             onChange={(color) => onSettingsChange({ strokeColor: color })}
           />
         </div>
 
         <div className="flex items-center justify-between">
-          <Label htmlFor="fill-color" className="text-sm">{tool === 'text' ? 'Text Fill' : 'Fill'}</Label>
+          <Label htmlFor="fill-color" className="text-sm">{isTextEditing ? 'Text Fill' : 'Fill'}</Label>
           <ColorPicker
-            color={currentSettings.fillColor}
+            color={currentSettings.fillColor ?? 'transparent'}
             onChange={(color) => onSettingsChange({ fillColor: color })}
           />
         </div>
 
         <div>
-          <Label htmlFor="stroke-width" className="text-sm">Stroke Width</Label>
+          <Label htmlFor="stroke-width" className="text-sm">{isTextEditing ? 'Text Border' : 'Stroke Width'}</Label>
           <div className="flex items-center gap-2 mt-2">
             <Slider
               id="stroke-width"
-              min={1}
+              min={isTextEditing ? 0 : 1}
               max={50}
               step={1}
               value={[currentSettings.strokeWidth]}

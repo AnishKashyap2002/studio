@@ -38,8 +38,10 @@ const DrawingCanvas = forwardRef<
     onSetIsDrawing: (isDrawing: boolean) => void;
     settings: DrawingSettings;
     onRefineShape: (shapeId: string) => Promise<void>;
+    onTextEditStart: () => void;
+    onTextEditEnd: () => void;
   }
->(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings, onRefineShape }, ref) => {
+>(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings, onRefineShape, onTextEditStart, onTextEditEnd }, ref) => {
   // State for the text input box when editing text on a shape.
   const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
@@ -56,8 +58,11 @@ const DrawingCanvas = forwardRef<
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
+      onTextEditStart();
+    } else {
+      onTextEditEnd();
     }
-  }, [textInput.visible]);
+  }, [textInput.visible, onTextEditStart, onTextEditEnd]);
   
   /**
    * The main drawing effect. It runs whenever shapes, selection, or the canvas ref changes.
@@ -451,11 +456,9 @@ const DrawingCanvas = forwardRef<
     onShapesChange(prev => prev.map(s => {
       if (s.id === shapeId) {
         const updatedShape: Shape = { ...s, text: newText };
-        // If the text tool is active, apply the current settings to the text styling
-        if (tool === 'text') {
-            updatedShape.textColor = settings.strokeColor;
-            updatedShape.textFillColor = settings.fillColor;
-        } else if (!s.textColor) { // If no specific text color, default to shape's stroke
+        
+        // If no specific text color is set, default it to the shape's stroke color
+        if (!updatedShape.textColor) {
             updatedShape.textColor = s.strokeColor;
         }
         return updatedShape;
@@ -764,7 +767,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
     
     // Draw border for text background
-    if(shape.type === 'text' && shape.strokeWidth > 0) {
+    if(shape.strokeWidth > 0) {
       ctx.strokeStyle = shape.strokeColor;
       ctx.lineWidth = shape.strokeWidth;
       ctx.strokeRect(textRectX, textRectY, textWidth, textHeight);

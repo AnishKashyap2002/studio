@@ -33,6 +33,7 @@ export default function Home() {
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
+  const [isTextEditing, setIsTextEditing] = useState(false);
 
   // Global settings for new shapes
   const [settings, setSettings] = useState<DrawingSettings>({
@@ -55,18 +56,35 @@ export default function Home() {
 
   /**
    * Updates the global drawing settings and applies them to the selected shape, if any.
+   * If text is being edited, it applies settings to the text properties of the selected shape.
    * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
    */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
     const newFullSettings = { ...settings, ...newSettings };
     setSettings(newFullSettings);
 
-    // If a shape is selected and the tool is 'select', apply settings to the shape
-    if (selectedShapeId && tool === 'select') {
+    // If a shape is selected, apply settings to it.
+    if (selectedShapeId) {
       setShapes(prevShapes => 
-        prevShapes.map(shape => 
-          shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
-        )
+        prevShapes.map(shape => {
+          if (shape.id === selectedShapeId) {
+            // If we are in text editing mode, apply settings to the text properties.
+            if (isTextEditing) {
+              return { 
+                ...shape, 
+                // Use strokeColor for text color, fillColor for text background
+                textColor: newSettings.strokeColor ?? shape.textColor, 
+                textFillColor: newSettings.fillColor ?? shape.textFillColor,
+                // The main strokeWidth will control the text's border width.
+                strokeWidth: newSettings.strokeWidth ?? shape.strokeWidth,
+              };
+            } else {
+              // Otherwise, apply to the shape itself.
+              return { ...shape, ...newSettings };
+            }
+          }
+          return shape;
+        })
       );
     }
   };
@@ -265,6 +283,7 @@ export default function Home() {
             onLoad={handleLoad}
             onClear={clearCanvas}
             selectedShape={shapes.find(s => s.id === selectedShapeId) || null}
+            isTextEditing={isTextEditing}
           />
           <div className="flex-1 flex items-center justify-center p-4 bg-background">
             <DrawingCanvas
@@ -278,6 +297,8 @@ export default function Home() {
               onSetIsDrawing={setIsDrawing}
               settings={settings}
               onRefineShape={handleRefineShape}
+              onTextEditStart={() => setIsTextEditing(true)}
+              onTextEditEnd={() => setIsTextEditing(false)}
             />
           </div>
         </main>
