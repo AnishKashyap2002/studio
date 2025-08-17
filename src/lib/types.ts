@@ -47,6 +47,9 @@ export type Shape = {
   fillColor: string;
   strokeWidth: number;
   strokeStyle: 'solid' | 'dashed' | 'dotted';
+  // --- Text-specific styling ---
+  textColor?: string;
+  textFillColor?: string;
   // --- Connector properties ---
   // The ID of the shape this connector starts from
   startShapeId?: string;

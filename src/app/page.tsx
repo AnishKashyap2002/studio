@@ -61,8 +61,8 @@ export default function Home() {
     const newFullSettings = { ...settings, ...newSettings };
     setSettings(newFullSettings);
 
-    // If a shape is selected, apply the new settings directly to it.
-    if (selectedShapeId) {
+    // If a shape is selected and the tool is 'select', apply settings to the shape
+    if (selectedShapeId && tool === 'select') {
       setShapes(prevShapes => 
         prevShapes.map(shape => 
           shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
@@ -77,7 +77,7 @@ export default function Home() {
   const clearCanvas = () => {
     setShapes([]);
     setSelectedShapeId(null);
-    toast({ title: 'Canvas Cleared', description: 'Ready for a new Apocolypse!' });
+    toast({ title: 'Canvas Cleared', description: 'Ready for a new masterpiece!' });
   };
   
   /**
@@ -215,12 +215,12 @@ export default function Home() {
       if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
         let newShape: Shape;
 
- newShape = {
- ...selectedShape,
- type: prediction as ShapeType,
- // Clear points as it's no longer a freehand/refiner shape
- points: undefined,
- };
+       newShape = {
+       ...selectedShape,
+       type: prediction as ShapeType,
+       // Clear points as it's no longer a freehand/refiner shape
+       points: undefined,
+       };
         
         // Update the state
         setShapes(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));

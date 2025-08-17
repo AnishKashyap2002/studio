@@ -224,7 +224,12 @@ const DrawingCanvas = forwardRef<
                 y: pos.y,
                 width: 100, 
                 height: 20,
-                ...settings
+                strokeColor: 'transparent',
+                fillColor: 'transparent',
+                strokeWidth: 0,
+                strokeStyle: 'solid',
+                textColor: settings.strokeColor,
+                textFillColor: settings.fillColor,
             };
             onShapesChange(prev => [...prev, newShape]);
             onSelectShape(newShape.id);
@@ -441,8 +446,23 @@ const DrawingCanvas = forwardRef<
    */
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { shapeId } = textInput;
+    const newText = e.target.value;
+
+    onShapesChange(prev => prev.map(s => {
+      if (s.id === shapeId) {
+        const updatedShape: Shape = { ...s, text: newText };
+        // If the text tool is active, apply the current settings to the text styling
+        if (tool === 'text') {
+            updatedShape.textColor = settings.strokeColor;
+            updatedShape.textFillColor = settings.fillColor;
+        } else if (!s.textColor) { // If no specific text color, default to shape's stroke
+            updatedShape.textColor = s.strokeColor;
+        }
+        return updatedShape;
+      }
+      return s;
+    }));
     
-    onShapesChange(prev => prev.map(s => (s.id === shapeId ? { ...s, text: e.target.value } : s)));
     setTextInput({ ...textInput, value: e.target.value });
   };
   
@@ -606,7 +626,7 @@ const DrawingCanvas = forwardRef<
               lineHeight: lineHeight,
               resize: 'none',
               overflow: 'hidden',
-              color: editingShape?.strokeColor || '#000000'
+              color: editingShape?.textColor || editingShape?.strokeColor || '#000000'
             }}
           />
         )
@@ -733,22 +753,25 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     const textHeight = fontSize + textPadding * 2; // Approximate height
     const textRectX = centerX - textWidth / 2;
     const textRectY = centerY - textHeight / 2;
+    
+    const textFill = shape.textFillColor || (shape.type === 'text' ? shape.fillColor : 'transparent');
+    const textColor = shape.textColor || shape.strokeColor;
 
     // Draw background
-    if(shape.fillColor && shape.fillColor !== 'transparent') {
-      ctx.fillStyle = shape.fillColor;
+    if(textFill && textFill !== 'transparent') {
+      ctx.fillStyle = textFill;
       ctx.fillRect(textRectX, textRectY, textWidth, textHeight);
     }
     
-    // Draw border
-    if(shape.strokeColor && shape.strokeWidth > 0) {
+    // Draw border for text background
+    if(shape.type === 'text' && shape.strokeWidth > 0) {
       ctx.strokeStyle = shape.strokeColor;
       ctx.lineWidth = shape.strokeWidth;
       ctx.strokeRect(textRectX, textRectY, textWidth, textHeight);
     }
 
     // Draw the actual text on top
-    ctx.fillStyle = shape.strokeColor;
+    ctx.fillStyle = textColor;
     ctx.fillText(shape.text, centerX, centerY);
   }
 
@@ -836,7 +859,7 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.lineWidth = 1;
   
   // For arrows and lines, draw handles at the start and end points.
-  if (shape.type === 'arrow' || shape.type === 'line') {
+  if ((shape.type === 'arrow' || shape.type === 'line') && shape.points) {
       if (shape.points) {
         ctx.setLineDash([]);
         shape.points.forEach(p => {
@@ -909,8 +932,8 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: y + shape.height };
-            const p3 = { x: shape.x, y: y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
+            const p3 = { x: shape.x, y: shape.y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
         case 'arrow':

@@ -71,10 +71,10 @@ export function Toolbar({
   // Determines the current settings to display. If a shape is selected,
   // its properties are shown. Otherwise, the global settings are shown.
   const currentSettings = {
-    strokeColor: selectedShape?.strokeColor ?? settings.strokeColor,
-    fillColor: selectedShape?.fillColor ?? settings.fillColor,
-    strokeWidth: selectedShape?.strokeWidth ?? settings.strokeWidth,
-    strokeStyle: selectedShape?.strokeStyle ?? settings.strokeStyle,
+    strokeColor: tool === 'select' && selectedShape ? selectedShape.strokeColor : settings.strokeColor,
+    fillColor: tool === 'select' && selectedShape ? selectedShape.fillColor : settings.fillColor,
+    strokeWidth: tool === 'select' && selectedShape ? selectedShape.strokeWidth : settings.strokeWidth,
+    strokeStyle: tool === 'select' && selectedShape ? selectedShape.strokeStyle : settings.strokeStyle,
   };
 
 
@@ -130,7 +130,7 @@ export function Toolbar({
       <div className="flex flex-col gap-4 px-2">
         <Label className="text-xs text-muted-foreground">Styling</Label>
         <div className="flex items-center justify-between">
-          <Label htmlFor="stroke-color" className="text-sm">Stroke</Label>
+          <Label htmlFor="stroke-color" className="text-sm">{tool === 'text' ? 'Text Color' : 'Stroke'}</Label>
           <ColorPicker
             color={currentSettings.strokeColor}
             onChange={(color) => onSettingsChange({ strokeColor: color })}
@@ -138,7 +138,7 @@ export function Toolbar({
         </div>
 
         <div className="flex items-center justify-between">
-          <Label htmlFor="fill-color" className="text-sm">Fill</Label>
+          <Label htmlFor="fill-color" className="text-sm">{tool === 'text' ? 'Text Fill' : 'Fill'}</Label>
           <ColorPicker
             color={currentSettings.fillColor}
             onChange={(color) => onSettingsChange({ fillColor: color })}
