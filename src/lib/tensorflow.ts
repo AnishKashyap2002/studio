@@ -92,12 +92,9 @@ export async function predictShape(canvas: HTMLCanvasElement): Promise<string | 
     case 'rectangle':
       return 'rectangle';
     case 'triangle':
-        return 'triangle';
+      return 'triangle';
     default:
-        // Handle other shapes that have a direct 1-to-1 mapping.
-        if (['square', 'line', 'arrow'].includes(predictedClass.toLowerCase())) {
-            return predictedClass.toLowerCase();
-        }
-        return null; // Return null if the prediction is not a recognized shape.
+      // Return null if the prediction is not a recognized shape.
+      return null;
   }
 }

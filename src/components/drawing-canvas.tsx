@@ -109,6 +109,8 @@ const DrawingCanvas = forwardRef<
   
   /**
    * Gets the mouse position relative to the canvas.
+   * @param {React.MouseEvent<HTMLCanvasElement>} e - The mouse event.
+   * @returns {Point} The position of the mouse relative to the canvas.
    */
   const getMousePosition = (e: React.MouseEvent<HTMLCanvasElement>): Point => {
     const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
@@ -122,6 +124,8 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Activates the text editing UI for a given shape.
+   * @param {Shape} shape - The shape to add/edit text on.
+   * @param {string} [initialText=''] - The initial text to populate the input with.
    */
   const startTextEditing = (shape: Shape, initialText: string = '') => {
     let x, y;
@@ -149,6 +153,7 @@ const DrawingCanvas = forwardRef<
   /**
    * Handles the mouse down event to initiate an interaction.
    * This function sets the initial state for drawing, dragging, resizing, etc.
+   * @param {React.MouseEvent<HTMLCanvasElement>} e - The mouse down event.
    */
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
@@ -247,6 +252,7 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Handles the mouse move event, which updates the state during an interaction.
+   * @param {React.MouseEvent<HTMLCanvasElement>} e - The mouse move event.
    */
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
@@ -357,6 +363,7 @@ const DrawingCanvas = forwardRef<
   
   /**
    * Erases any shapes located at a given point.
+   * @param {Point} pos - The point on the canvas to erase at.
    */
   const eraseShapesAt = (pos: Point) => {
     const shapesToErase = new Set<string>();
@@ -376,6 +383,7 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Handles the mouse up event, finalizing an interaction.
+   * @param {React.MouseEvent<HTMLCanvasElement>} e - The mouse up event.
    */
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
@@ -416,6 +424,7 @@ const DrawingCanvas = forwardRef<
   
   /**
    * Handles double-click events to start text editing on a shape.
+   * @param {React.MouseEvent<HTMLCanvasElement>} e - The double click event.
    */
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const pos = getMousePosition(e);
@@ -428,6 +437,7 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Updates the text of a shape as the user types in the text input.
+   * @param {React.ChangeEvent<HTMLTextAreaElement>} e - The change event from the text area.
    */
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const { shapeId } = textInput;
@@ -445,6 +455,7 @@ const DrawingCanvas = forwardRef<
   
   /**
    * Keyboard controls for the text input.
+   * @param {React.KeyboardEvent<HTMLTextAreaElement>} e - The keyboard event.
    */
   const handleTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       // Finish editing on Enter (without Shift).
@@ -460,6 +471,8 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Finds the topmost shape at a given point on the canvas.
+   * @param {Point} pos - The position to check.
+   * @returns {Shape | null} The shape found, or null if none.
    */
   const findClickedShape = (pos: Point): Shape | null => {
     // Iterate backwards to find the shape on top.
@@ -474,6 +487,9 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Finds which resize handle (if any) was clicked on a selected shape.
+   * @param {Point} pos - The position of the click.
+   * @param {Shape | null | undefined} shape - The currently selected shape.
+   * @returns {ResizeHandle | null} The handle that was clicked, or null.
    */
   const findClickedResizeHandle = (pos: Point, shape: Shape | null | undefined): ResizeHandle | null => {
     if (!shape) return null;
@@ -491,6 +507,9 @@ const DrawingCanvas = forwardRef<
 
   /**
    * Finds which connector point (if any) was clicked on any shape.
+   * @param {Point} pos - The position of the click.
+   * @param {Shape[]} allShapes - An array of all shapes on the canvas.
+   * @returns {{ shape: Shape | null; connectorIndex: number | null }} The shape and connector index that was clicked, or nulls.
    */
   const findClickedConnectorPoint = (pos: Point, allShapes: Shape[]): { shape: Shape | null; connectorIndex: number | null } => {
     const handleRadius = 8; // Clickable area radius
@@ -512,6 +531,8 @@ const DrawingCanvas = forwardRef<
   /**
    * Updates the start and end points of connector arrows to ensure they
    * remain "stuck" to the correct connector points on their parent shapes.
+   * @param {Shape[]} currentShapes - The current array of all shapes.
+   * @returns {Shape[]} The updated array of shapes.
    */
   const updateConnectorPositions = (currentShapes: Shape[]): Shape[] => {
     let changed = false;
@@ -602,6 +623,8 @@ export { DrawingCanvas };
 /**
  * Draws a single shape onto the canvas context.
  * This is the main rendering function for all shape types.
+ * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
+ * @param {Shape} shape - The shape object to draw.
  */
 function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save(); // Save the current canvas state
@@ -684,10 +707,11 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
 
   // Draw text on any shape that has it.
   if (shape.text) {
-    ctx.fillStyle = shape.strokeColor;
-    ctx.font = '16px sans-serif';
+    const fontSize = 16;
+    ctx.font = `${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    
     let centerX, centerY;
     
     // Calculate the center point for the text.
@@ -701,7 +725,30 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
       centerX = shape.x + shape.width / 2;
       centerY = shape.y + shape.height / 2;
     }
+
+    // Draw background, border, and padding for the text
+    const textPadding = 8;
+    const textMetrics = ctx.measureText(shape.text);
+    const textWidth = textMetrics.width + textPadding * 2;
+    const textHeight = fontSize + textPadding * 2; // Approximate height
+    const textRectX = centerX - textWidth / 2;
+    const textRectY = centerY - textHeight / 2;
+
+    // Draw background
+    if(shape.fillColor && shape.fillColor !== 'transparent') {
+      ctx.fillStyle = shape.fillColor;
+      ctx.fillRect(textRectX, textRectY, textWidth, textHeight);
+    }
     
+    // Draw border
+    if(shape.strokeColor && shape.strokeWidth > 0) {
+      ctx.strokeStyle = shape.strokeColor;
+      ctx.lineWidth = shape.strokeWidth;
+      ctx.strokeRect(textRectX, textRectY, textWidth, textHeight);
+    }
+
+    // Draw the actual text on top
+    ctx.fillStyle = shape.strokeColor;
     ctx.fillText(shape.text, centerX, centerY);
   }
 
@@ -710,6 +757,8 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
 
 /**
  * Calculates the positions of the four resize handles for a shape.
+ * @param {Shape} shape - The shape to get handles for.
+ * @returns {Record<ResizeHandle, Point>} An object mapping handle positions to points.
  */
 function getResizeHandles(shape: Shape) {
     return {
@@ -722,6 +771,8 @@ function getResizeHandles(shape: Shape) {
 
 /**
  * Calculates the positions of the connector points for a shape.
+ * @param {Shape} shape - The shape to get connector points for.
+ * @returns {Point[]} An array of connector points.
  */
 function getConnectorPoints(shape: Shape): Point[] {
     const { x, y, width, height } = shape;
@@ -757,6 +808,8 @@ function getConnectorPoints(shape: Shape): Point[] {
 
 /**
  * Draws the circular connector points on a shape.
+ * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
+ * @param {Shape} shape - The shape to draw connectors on.
  */
 function drawConnectorPoints(ctx: CanvasRenderingContext2D, shape: Shape) {
     ctx.save();
@@ -773,6 +826,8 @@ function drawConnectorPoints(ctx: CanvasRenderingContext2D, shape: Shape) {
 /**
  * Draws the selection indicator around a shape.
  * This can be a bounding box with resize handles or handles on the endpoints of lines/arrows.
+ * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
+ * @param {Shape} shape - The shape to draw the selection box for.
  */
 function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.save();
@@ -814,14 +869,16 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
 
 /**
  * Calculates the bounding box for a set of points (e.g., a freehand line).
+ * @param {Point[]} points - The array of points.
+ * @returns {{minX: number, minY: number, maxX: number, maxY: number}} The bounding box.
  */
 function getBoundingBox(points: Point[]) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const point of points) {
         minX = Math.min(minX, point.x);
-        minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
     }
     return { minX, minY, maxX, maxY };
 }
@@ -829,6 +886,9 @@ function getBoundingBox(points: Point[]) {
 /**
  * Checks if a given point is inside or on the edge of a shape.
  * Used for shape selection and erasing.
+ * @param {Point} p - The point to check.
+ * @param {Shape} shape - The shape to check against.
+ * @returns {boolean} True if the point is in the shape, false otherwise.
  */
 function isPointInShape(p: Point, shape: Shape): boolean {
     const padding = 5 + shape.strokeWidth; // Add padding for easier selection
@@ -849,8 +909,8 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
-            const p3 = { x: shape.x, y: shape.y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: y + shape.height };
+            const p3 = { x: shape.x, y: y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
         case 'arrow':
@@ -875,6 +935,11 @@ function isPointInShape(p: Point, shape: Shape): boolean {
 
 /**
  * Helper function to check if a point is inside a triangle.
+ * @param {Point} pt - The point to check.
+ * @param {Point} v1 - Vertex 1 of the triangle.
+ * @param {Point} v2 - Vertex 2 of the triangle.
+ * @param {Point} v3 - Vertex 3 of the triangle.
+ * @returns {boolean} True if the point is in the triangle.
  */
 function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean {
     const d1 = sign(pt, v1, v2);
@@ -887,6 +952,10 @@ function isPointInTriangle(pt: Point, v1: Point, v2: Point, v3: Point): boolean 
 
 /**
  * Helper function for `isPointInTriangle`.
+ * @param {Point} p1 - Point 1.
+ * @param {Point} p2 - Point 2.
+ * @param {Point} p3 - Point 3.
+ * @returns {number} The sign of the orientation.
  */
 function sign(p1: Point, p2: Point, p3: Point): number {
     return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
@@ -894,5 +963,10 @@ function sign(p1: Point, p2: Point, p3: Point): number {
 
 /**
  * Checks if two points are identical.
+ * @param {Point} p1 - The first point.
+ * @param {Point} p2 - The second point.
+ * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    

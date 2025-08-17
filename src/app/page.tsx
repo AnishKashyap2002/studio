@@ -77,7 +77,7 @@ export default function Home() {
   const clearCanvas = () => {
     setShapes([]);
     setSelectedShapeId(null);
-    toast({ title: 'Canvas Cleared', description: 'Ready for a new masterpiece!' });
+    toast({ title: 'Canvas Cleared', description: 'Ready for a new Apocolypse!' });
   };
   
   /**
@@ -214,28 +214,13 @@ export default function Home() {
       // 4. If a valid shape is predicted, replace the freehand drawing with the new shape.
       if (prediction && identifiedShapes.includes(prediction as IdentifiedShape)) {
         let newShape: Shape;
-        
-        // Special handling for square to ensure equal sides.
-        if (prediction === 'square') {
-            const size = Math.max(selectedShape.width, selectedShape.height);
-            newShape = {
-                ...selectedShape,
-                type: 'rectangle', // Visually a rectangle, but we know it's a square
-                width: size,
-                height: size,
-                points: undefined, // Clear points as it's no longer freehand
-            };
-        } else {
-             newShape = {
-                ...selectedShape,
-                type: prediction as ShapeType,
-                // For lines/arrows, we define the start/end points based on the bounding box.
-                points: (prediction === 'line' || prediction === 'arrow') ? [
-                    { x: selectedShape.x, y: selectedShape.y + selectedShape.height / 2 },
-                    { x: selectedShape.x + selectedShape.width, y: selectedShape.y + selectedShape.height / 2 }
-                ] : undefined,
-            };
-        }
+
+ newShape = {
+ ...selectedShape,
+ type: prediction as ShapeType,
+ // Clear points as it's no longer a freehand/refiner shape
+ points: undefined,
+ };
         
         // Update the state
         setShapes(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));

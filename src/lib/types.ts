@@ -22,7 +22,7 @@ export type Tool = 'select' | 'pencil' | 'refiner' | 'eraser' | 'rectangle' | 'c
  * 'freehand': A path drawn with the pencil or refiner tool.
  * 'square': A special case of a rectangle, but can be identified by the AI.
  */
-export type ShapeType = 'freehand' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text' | 'square';
+export type ShapeType = 'freehand' | 'rectangle' | 'circle' | 'triangle' | 'line' | 'arrow' | 'text' | 'square' | 'refiner' ;
 
 /**
  * The set of shapes that the AI model can identify and refine into.
