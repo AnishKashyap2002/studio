@@ -55,42 +55,45 @@ export default function Home() {
   }, []);
 
   /**
-   * Updates the global drawing settings and applies them to the selected shape, if any.
-   * If text is being edited, it applies settings to the text properties of the selected shape.
+   * Updates the global drawing settings or the properties of the selected shape.
+   * The behavior is context-dependent based on whether text is being edited.
    * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
    */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
-    const newFullSettings = { ...settings, ...newSettings };
-    setSettings(newFullSettings);
-
-    // If a shape is selected, apply settings to it.
+    // If a shape is selected, apply settings directly to it.
     if (selectedShapeId) {
       setShapes(prevShapes =>
         prevShapes.map(shape => {
           if (shape.id === selectedShapeId) {
+            const updatedShape = { ...shape };
             // If we are in text editing mode, apply settings to the text properties.
             if (isTextEditing) {
-              const updatedShape = { ...shape };
               if (newSettings.strokeColor !== undefined) {
-                  updatedShape.textColor = newSettings.strokeColor;
+                updatedShape.textColor = newSettings.strokeColor;
               }
               if (newSettings.fillColor !== undefined) {
-                  updatedShape.textFillColor = newSettings.fillColor;
+                updatedShape.textFillColor = newSettings.fillColor;
               }
               if (newSettings.strokeWidth !== undefined) {
-                  updatedShape.strokeWidth = newSettings.strokeWidth;
+                // Apply stroke width to text border, not the whole shape
+                updatedShape.strokeWidth = newSettings.strokeWidth;
               }
               return updatedShape;
             } else {
               // Otherwise, apply to the shape itself.
+              // We only merge the new settings, not overwrite the whole shape.
               return { ...shape, ...newSettings };
             }
           }
           return shape;
         })
       );
+    } else {
+        // If no shape is selected, update the global settings for the next shape.
+        setSettings(prev => ({...prev, ...newSettings}));
     }
   };
+
 
   /**
    * Clears all shapes from the canvas.
@@ -309,5 +312,3 @@ export default function Home() {
     </TooltipProvider>
   );
 }
-
-    
