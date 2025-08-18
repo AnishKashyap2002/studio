@@ -234,8 +234,11 @@ const DrawingCanvas = forwardRef<
                 fillColor: 'transparent',
                 strokeWidth: 0,
                 strokeStyle: 'solid',
-                textColor: settings.strokeColor,
-                textFillColor: settings.fillColor,
+                textColor: settings.textColor,
+                textFillColor: settings.textFillColor,
+                textStrokeColor: settings.textStrokeColor,
+                textStrokeWidth: settings.textStrokeWidth,
+                textStrokeStyle: settings.textStrokeStyle,
             };
             onShapesChange(prev => [...prev, newShape]);
             onSelectShape(newShape.id);
@@ -645,6 +648,27 @@ export { DrawingCanvas };
 // --- Drawing and Helper Functions ---
 
 /**
+ * Sets the line dash style on the canvas context.
+ * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
+ * @param {'solid' | 'dashed' | 'dotted'} style - The desired line style.
+ */
+function setLineDash(ctx: CanvasRenderingContext2D, style: 'solid' | 'dashed' | 'dotted') {
+  switch (style) {
+    case 'dashed':
+      ctx.setLineDash([10, 10]);
+      break;
+    case 'dotted':
+      ctx.setLineDash([2, 5]);
+      break;
+    case 'solid':
+    default:
+      ctx.setLineDash([]);
+      break;
+  }
+}
+
+
+/**
  * Draws a single shape onto the canvas context.
  * This is the main rendering function for all shape types.
  * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
@@ -655,6 +679,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
   ctx.strokeStyle = shape.strokeColor;
   ctx.fillStyle = shape.fillColor;
   ctx.lineWidth = shape.strokeWidth;
+  setLineDash(ctx, shape.strokeStyle);
   
   ctx.beginPath();
   
@@ -768,9 +793,10 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
     
     // Draw border for text background
-    if(shape.strokeWidth > 0) {
-      ctx.strokeStyle = shape.strokeColor;
-      ctx.lineWidth = shape.strokeWidth;
+    if(shape.textStrokeWidth > 0 && shape.textStrokeColor) {
+      ctx.strokeStyle = shape.textStrokeColor;
+      ctx.lineWidth = shape.textStrokeWidth;
+      setLineDash(ctx, shape.textStrokeStyle);
       ctx.strokeRect(textRectX, textRectY, textWidth, textHeight);
     }
 

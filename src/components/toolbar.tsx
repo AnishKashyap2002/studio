@@ -30,6 +30,14 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Slider } from '@/components/ui/slider';
 import { Label } from '@/components/ui/label';
 import { Logo } from './icons';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
 
 /**
  * Props for the Toolbar component.
@@ -73,14 +81,17 @@ export function Toolbar({
   // Determines the current settings to display.
   // If a shape is selected, its properties are shown. 
   // Otherwise, the global settings are shown.
-  const currentSettings = {
-    strokeColor: selectedShape ? selectedShape.strokeColor : settings.strokeColor,
-    fillColor: selectedShape ? selectedShape.fillColor : settings.fillColor,
-    strokeWidth: selectedShape ? selectedShape.strokeWidth : settings.strokeWidth,
-    strokeStyle: selectedShape ? selectedShape.strokeStyle : settings.strokeStyle,
-    textColor: selectedShape ? selectedShape.textColor : settings.textColor,
-    textFillColor: selectedShape ? selectedShape.textFillColor : settings.textFillColor,
-  };
+  const currentSettings: DrawingSettings = selectedShape ? {
+    strokeColor: selectedShape.strokeColor,
+    fillColor: selectedShape.fillColor,
+    strokeWidth: selectedShape.strokeWidth,
+    strokeStyle: selectedShape.strokeStyle,
+    textColor: selectedShape.textColor,
+    textFillColor: selectedShape.textFillColor,
+    textStrokeColor: selectedShape.textStrokeColor,
+    textStrokeWidth: selectedShape.textStrokeWidth,
+    textStrokeStyle: selectedShape.textStrokeStyle,
+  } : settings;
 
 
   return (
@@ -137,21 +148,21 @@ export function Toolbar({
         
         {/* Shape Styling */}
         <div className="flex items-center justify-between">
-          <Label htmlFor="stroke-color" className="text-sm">Stroke</Label>
+          <Label htmlFor="stroke-color" className="text-sm">Shape Border</Label>
           <ColorPicker
-            color={currentSettings.strokeColor ?? '#000000'}
+            color={currentSettings.strokeColor}
             onChange={(color) => onSettingsChange({ strokeColor: color })}
           />
         </div>
         <div className="flex items-center justify-between">
-          <Label htmlFor="fill-color" className="text-sm">Fill</Label>
+          <Label htmlFor="fill-color" className="text-sm">Shape Fill</Label>
           <ColorPicker
-            color={currentSettings.fillColor ?? 'transparent'}
+            color={currentSettings.fillColor}
             onChange={(color) => onSettingsChange({ fillColor: color })}
           />
         </div>
         <div>
-          <Label htmlFor="stroke-width" className="text-sm">Stroke Width</Label>
+          <Label htmlFor="stroke-width" className="text-sm">Shape Border Width</Label>
           <div className="flex items-center gap-2 mt-2">
             <Slider
               id="stroke-width"
@@ -164,24 +175,71 @@ export function Toolbar({
             <span className="text-sm font-mono w-8 text-center">{currentSettings.strokeWidth}</span>
           </div>
         </div>
+         <div>
+          <Label htmlFor="stroke-style" className="text-sm">Shape Border Style</Label>
+          <Select value={currentSettings.strokeStyle} onValueChange={(value: 'solid' | 'dashed' | 'dotted') => onSettingsChange({ strokeStyle: value })}>
+            <SelectTrigger className="w-full mt-1 h-9">
+              <SelectValue placeholder="Style" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="solid">Solid</SelectItem>
+              <SelectItem value="dashed">Dashed</SelectItem>
+              <SelectItem value="dotted">Dotted</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
         <Separator />
 
         {/* Text Styling */}
         <Label className="text-xs text-muted-foreground">Text Styling</Label>
          <div className="flex items-center justify-between">
-          <Label htmlFor="text-color" className="text-sm">Text Color</Label>
+          <Label htmlFor="text-color" className="text-sm">Text Border</Label>
           <ColorPicker
-            color={currentSettings.textColor ?? '#000000'}
-            onChange={(color) => onSettingsChange({ textColor: color })}
+            color={currentSettings.textStrokeColor}
+            onChange={(color) => onSettingsChange({ textStrokeColor: color })}
           />
         </div>
         <div className="flex items-center justify-between">
-          <Label htmlFor="text-fill-color" className="text-sm">Text BG</Label>
+          <Label htmlFor="text-fill-color" className="text-sm">Text Fill</Label>
           <ColorPicker
-            color={currentSettings.textFillColor ?? 'transparent'}
+            color={currentSettings.textFillColor}
             onChange={(color) => onSettingsChange({ textFillColor: color })}
           />
+        </div>
+         <div className="flex items-center justify-between">
+          <Label htmlFor="text-color-main" className="text-sm">Text Color</Label>
+          <ColorPicker
+            color={currentSettings.textColor}
+            onChange={(color) => onSettingsChange({ textColor: color })}
+          />
+        </div>
+         <div>
+          <Label htmlFor="text-stroke-width" className="text-sm">Text Border Width</Label>
+          <div className="flex items-center gap-2 mt-2">
+            <Slider
+              id="text-stroke-width"
+              min={0}
+              max={20}
+              step={1}
+              value={[currentSettings.textStrokeWidth]}
+              onValueChange={(value) => onSettingsChange({ textStrokeWidth: value[0] })}
+            />
+            <span className="text-sm font-mono w-8 text-center">{currentSettings.textStrokeWidth}</span>
+          </div>
+        </div>
+         <div>
+          <Label htmlFor="text-stroke-style" className="text-sm">Text Border Style</Label>
+          <Select value={currentSettings.textStrokeStyle} onValueChange={(value: 'solid' | 'dashed' | 'dotted') => onSettingsChange({ textStrokeStyle: value })}>
+            <SelectTrigger className="w-full mt-1 h-9">
+              <SelectValue placeholder="Style" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="solid">Solid</SelectItem>
+              <SelectItem value="dashed">Dashed</SelectItem>
+              <SelectItem value="dotted">Dotted</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

@@ -43,6 +43,9 @@ export default function Home() {
     strokeStyle: 'solid',
     textColor: '#000000',
     textFillColor: 'transparent',
+    textStrokeColor: '#000000',
+    textStrokeWidth: 1,
+    textStrokeStyle: 'solid',
   });
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -61,15 +64,13 @@ export default function Home() {
    * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
    */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
-    // If a shape is selected, apply settings directly to it.
     if (selectedShapeId) {
       setShapes(prevShapes =>
-        prevShapes.map(shape => 
+        prevShapes.map(shape =>
           shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
         )
       );
     } else {
-        // If no shape is selected, update the global settings for the next shape.
         setSettings(prev => ({...prev, ...newSettings}));
     }
   };

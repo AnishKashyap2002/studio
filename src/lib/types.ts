@@ -51,6 +51,9 @@ export type Shape = {
   // --- Text-specific styling ---
   textColor: string;
   textFillColor: string;
+  textStrokeColor: string;
+  textStrokeWidth: number;
+  textStrokeStyle: 'solid' | 'dashed' | 'dotted';
   // --- Connector properties ---
   // The ID of the shape this connector starts from
   startShapeId?: string;
@@ -72,4 +75,7 @@ export type DrawingSettings = {
   strokeStyle: 'solid' | 'dashed' | 'dotted';
   textColor: string;
   textFillColor: string;
+  textStrokeColor: string;
+  textStrokeWidth: number;
+  textStrokeStyle: 'solid' | 'dashed' | 'dotted';
 };
