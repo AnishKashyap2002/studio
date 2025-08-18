@@ -61,17 +61,20 @@ export default function Home() {
 
   /**
    * Updates the global drawing settings or the properties of the selected shape.
+   * Any change made will become the new default for subsequent shapes.
    * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
    */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
+    // Always update the global settings for the next shape to be created.
+    setSettings(prev => ({...prev, ...newSettings}));
+
+    // If a shape is currently selected, apply the changes to it as well.
     if (selectedShapeId) {
       setShapes(prevShapes =>
         prevShapes.map(shape =>
           shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
         )
       );
-    } else {
-        setSettings(prev => ({...prev, ...newSettings}));
     }
   };
 
