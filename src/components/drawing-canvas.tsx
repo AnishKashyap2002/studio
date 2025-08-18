@@ -58,6 +58,7 @@ const DrawingCanvas = forwardRef<
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
+  // Select the entire text when visible
       onTextEditStart();
     } else {
       onTextEditEnd();

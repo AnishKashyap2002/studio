@@ -41,6 +41,8 @@ export default function Home() {
     fillColor: 'transparent',
     strokeWidth: 4,
     strokeStyle: 'solid',
+    textColor: '#000000',
+    textFillColor: 'transparent',
   });
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -56,37 +58,15 @@ export default function Home() {
 
   /**
    * Updates the global drawing settings or the properties of the selected shape.
-   * The behavior is context-dependent based on whether text is being edited.
    * @param {Partial<DrawingSettings>} newSettings - The new settings to apply.
    */
   const handleSettingsChange = (newSettings: Partial<DrawingSettings>) => {
     // If a shape is selected, apply settings directly to it.
     if (selectedShapeId) {
       setShapes(prevShapes =>
-        prevShapes.map(shape => {
-          if (shape.id === selectedShapeId) {
-            const updatedShape = { ...shape };
-            // If we are in text editing mode, apply settings to the text properties.
-            if (isTextEditing) {
-              if (newSettings.strokeColor !== undefined) {
-                updatedShape.textColor = newSettings.strokeColor;
-              }
-              if (newSettings.fillColor !== undefined) {
-                updatedShape.textFillColor = newSettings.fillColor;
-              }
-              if (newSettings.strokeWidth !== undefined) {
-                // Apply stroke width to text border, not the whole shape
-                updatedShape.strokeWidth = newSettings.strokeWidth;
-              }
-              return updatedShape;
-            } else {
-              // Otherwise, apply to the shape itself.
-              // We only merge the new settings, not overwrite the whole shape.
-              return { ...shape, ...newSettings };
-            }
-          }
-          return shape;
-        })
+        prevShapes.map(shape => 
+          shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
+        )
       );
     } else {
         // If no shape is selected, update the global settings for the next shape.
@@ -303,7 +283,7 @@ export default function Home() {
               onSetIsDrawing={setIsDrawing}
               settings={settings}
               onRefineShape={handleRefineShape}
-              onTextEditStart={() => setIsTextEditing(true)}
+              onTextEditStart={() =>  setIsTextEditing(true)}
               onTextEditEnd={() => setIsTextEditing(false)}
             />
           </div>

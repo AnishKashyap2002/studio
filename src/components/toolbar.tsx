@@ -70,15 +70,16 @@ export function Toolbar({
     fileInputRef.current?.click();
   };
 
-  // Determines the current settings to display. 
-  // If editing text, it shows the text's styling.
+  // Determines the current settings to display.
   // If a shape is selected, its properties are shown. 
   // Otherwise, the global settings are shown.
   const currentSettings = {
-    strokeColor: isTextEditing && selectedShape ? selectedShape.textColor : (selectedShape ? selectedShape.strokeColor : settings.strokeColor),
-    fillColor: isTextEditing && selectedShape ? selectedShape.textFillColor : (selectedShape ? selectedShape.fillColor : settings.fillColor),
+    strokeColor: selectedShape ? selectedShape.strokeColor : settings.strokeColor,
+    fillColor: selectedShape ? selectedShape.fillColor : settings.fillColor,
     strokeWidth: selectedShape ? selectedShape.strokeWidth : settings.strokeWidth,
     strokeStyle: selectedShape ? selectedShape.strokeStyle : settings.strokeStyle,
+    textColor: selectedShape ? selectedShape.textColor : settings.textColor,
+    textFillColor: selectedShape ? selectedShape.textFillColor : settings.textFillColor,
   };
 
 
@@ -133,28 +134,28 @@ export function Toolbar({
       {/* Styling Section */}
       <div className="flex flex-col gap-4 px-2">
         <Label className="text-xs text-muted-foreground">Styling</Label>
+        
+        {/* Shape Styling */}
         <div className="flex items-center justify-between">
-          <Label htmlFor="stroke-color" className="text-sm">{isTextEditing ? 'Text Color' : 'Stroke'}</Label>
+          <Label htmlFor="stroke-color" className="text-sm">Stroke</Label>
           <ColorPicker
             color={currentSettings.strokeColor ?? '#000000'}
             onChange={(color) => onSettingsChange({ strokeColor: color })}
           />
         </div>
-
         <div className="flex items-center justify-between">
-          <Label htmlFor="fill-color" className="text-sm">{isTextEditing ? 'Text Fill' : 'Fill'}</Label>
+          <Label htmlFor="fill-color" className="text-sm">Fill</Label>
           <ColorPicker
             color={currentSettings.fillColor ?? 'transparent'}
             onChange={(color) => onSettingsChange({ fillColor: color })}
           />
         </div>
-
         <div>
-          <Label htmlFor="stroke-width" className="text-sm">{isTextEditing ? 'Text Border' : 'Stroke Width'}</Label>
+          <Label htmlFor="stroke-width" className="text-sm">Stroke Width</Label>
           <div className="flex items-center gap-2 mt-2">
             <Slider
               id="stroke-width"
-              min={isTextEditing ? 0 : 1}
+              min={0}
               max={50}
               step={1}
               value={[currentSettings.strokeWidth]}
@@ -162,6 +163,25 @@ export function Toolbar({
             />
             <span className="text-sm font-mono w-8 text-center">{currentSettings.strokeWidth}</span>
           </div>
+        </div>
+
+        <Separator />
+
+        {/* Text Styling */}
+        <Label className="text-xs text-muted-foreground">Text Styling</Label>
+         <div className="flex items-center justify-between">
+          <Label htmlFor="text-color" className="text-sm">Text Color</Label>
+          <ColorPicker
+            color={currentSettings.textColor ?? '#000000'}
+            onChange={(color) => onSettingsChange({ textColor: color })}
+          />
+        </div>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="text-fill-color" className="text-sm">Text BG</Label>
+          <ColorPicker
+            color={currentSettings.textFillColor ?? 'transparent'}
+            onChange={(color) => onSettingsChange({ textFillColor: color })}
+          />
         </div>
       </div>
 
@@ -261,5 +281,3 @@ function ColorPicker({ color, onChange }: { color: string; onChange: (color: str
     </Popover>
   );
 }
-
-    

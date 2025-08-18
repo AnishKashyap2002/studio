@@ -1,3 +1,4 @@
+
 /**
  * Represents a 2D point on the canvas.
  */
@@ -48,8 +49,8 @@ export type Shape = {
   strokeWidth: number;
   strokeStyle: 'solid' | 'dashed' | 'dotted';
   // --- Text-specific styling ---
-  textColor?: string;
-  textFillColor?: string;
+  textColor: string;
+  textFillColor: string;
   // --- Connector properties ---
   // The ID of the shape this connector starts from
   startShapeId?: string;
@@ -69,4 +70,6 @@ export type DrawingSettings = {
   fillColor: string;
   strokeWidth: number;
   strokeStyle: 'solid' | 'dashed' | 'dotted';
+  textColor: string;
+  textFillColor: string;
 };
