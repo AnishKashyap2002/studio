@@ -95,7 +95,12 @@ const DrawingCanvas = forwardRef<
     }
     
     // Draw each shape.
-    updatedShapes.forEach(shape => drawShape(ctx, shape));
+    updatedShapes.forEach(shape => {
+      // While editing text, don't draw the original text of the shape being edited.
+      // The text is being live-rendered from the textarea instead.
+      const isEditingThisShape = textInput.visible && textInput.shapeId === shape.id;
+      drawShape(ctx, shape, isEditingThisShape ? textInput.value : undefined);
+    });
 
     // If the arrow tool is active, draw connector points on all valid shapes.
     if (tool === 'arrow') {
@@ -111,7 +116,7 @@ const DrawingCanvas = forwardRef<
     if (selectedShape && tool === 'select') {
       drawSelectionBox(ctx, selectedShape);
     }
-  }, [shapes, selectedShapeId, ref, onShapesChange, tool]);
+  }, [shapes, selectedShapeId, ref, onShapesChange, tool, textInput]);
   
   /**
    * Gets the mouse position relative to the canvas.
@@ -162,6 +167,10 @@ const DrawingCanvas = forwardRef<
    * @param {React.MouseEvent<HTMLCanvasElement>} e - The mouse down event.
    */
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (textInput.visible) {
+      finalizeText();
+      return;
+    }
     const pos = getMousePosition(e);
     interactionRef.current.startPoint = pos;
     onSetIsDrawing(true);
@@ -457,26 +466,25 @@ const DrawingCanvas = forwardRef<
     const { shapeId } = textInput;
     const newText = e.target.value;
 
-    onShapesChange(prev => prev.map(s => {
-      if (s.id === shapeId) {
-        const updatedShape: Shape = { ...s, text: newText };
-        
-        // If no specific text color is set, default it to the shape's stroke color
-        if (!updatedShape.textColor) {
-            updatedShape.textColor = s.strokeColor;
-        }
-        return updatedShape;
-      }
-      return s;
-    }));
-    
-    setTextInput({ ...textInput, value: e.target.value });
+    // The textInput state is updated, which triggers a re-render of the canvas.
+    // In the useLayoutEffect, the new text value is drawn.
+    setTextInput({ ...textInput, value: newText });
   };
   
   /**
    * Hides the text input when editing is finished (e.g., on blur or Enter).
+   * It finalizes the text into the shape's data structure.
    */
   const finalizeText = () => {
+    if (!textInput.visible) return;
+
+    onShapesChange(prev => prev.map(s => {
+      if (s.id === textInput.shapeId) {
+        return { ...s, text: textInput.value };
+      }
+      return s;
+    }));
+    
     setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   };
   
@@ -599,14 +607,20 @@ const DrawingCanvas = forwardRef<
         className="bg-card rounded-lg shadow-inner w-full h-full"
         style={{ cursor: tool === 'eraser' ? 'cell' : tool === 'select' ? 'default' : 'crosshair' }}
       />
-      {/* The text editing textarea, rendered conditionally */}
+      {/* 
+        This is a hidden textarea used for in-place text editing.
+        It is positioned over the shape being edited and is made completely transparent.
+        It captures all keyboard input, while the `useLayoutEffect` hook live-renders
+        the text onto the canvas, giving the illusion of direct editing.
+      */}
       {textInput.visible && (() => {
         const editingShape = shapes.find(s => s.id === textInput.shapeId);
-        const height = editingShape?.height || 20;
-        const fontSize = 16;
-        const lineHeight = 1.2;
-        // Calculate padding to vertically center the text in the textarea
-        const paddingTop = (height - (fontSize * lineHeight)) / 2;
+        if (!editingShape) return null;
+
+        const fontSize = 16; // Should match the font size used in drawShape
+        // A rough approximation of the editing area size.
+        const width = editingShape.width || ctx.measureText(textInput.value).width + 40;
+        const height = editingShape.height || fontSize * 2;
 
         return (
           <textarea
@@ -619,21 +633,22 @@ const DrawingCanvas = forwardRef<
               position: 'absolute',
               left: textInput.x,
               top: textInput.y,
-              // This transform centers the textarea on its x, y coordinates
               transform: 'translate(-50%, -50%)',
-              width: editingShape?.width || 100,
-              height: height,
-              paddingTop: `${paddingTop}px`,
-              border: '1px dotted hsl(var(--primary))',
-              background: 'hsl(var(--background))',
-              textAlign: 'center',
+              width: `${width}px`,
+              height: `${height}px`,
               zIndex: 100,
-              fontFamily: 'sans-serif',
-              fontSize: `${fontSize}px`,
-              lineHeight: lineHeight,
+              // Make the textarea invisible
+              background: 'transparent',
+              color: 'transparent',
+              border: 'none',
+              outline: 'none',
               resize: 'none',
               overflow: 'hidden',
-              color: editingShape?.textColor || editingShape?.strokeColor || '#000000'
+              // Keep text alignment for proper cursor behavior
+              textAlign: 'center',
+              fontFamily: 'sans-serif',
+              fontSize: `${fontSize}px`,
+              lineHeight: 1.2,
             }}
           />
         )
@@ -667,14 +682,14 @@ function setLineDash(ctx: CanvasRenderingContext2D, style: 'solid' | 'dashed' | 
   }
 }
 
-
 /**
- * Draws a single shape onto the canvas context.
- * This is the main rendering function for all shape types.
+ * The main rendering function for all shape types. It draws a single shape onto the canvas context.
  * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
  * @param {Shape} shape - The shape object to draw.
+ * @param {string} [overrideText] - Optional text to render instead of the shape's own text.
+ *                                  Used for live-rendering text during editing.
  */
-function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
+function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, overrideText?: string) {
   ctx.save(); // Save the current canvas state
   ctx.strokeStyle = shape.strokeColor;
   ctx.fillStyle = shape.fillColor;
@@ -755,7 +770,9 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
   }
 
   // Draw text on any shape that has it.
-  if (shape.text) {
+  // Use overrideText if provided (for live editing).
+  const textToDraw = overrideText !== undefined ? overrideText : shape.text;
+  if (textToDraw) {
     const fontSize = 16;
     ctx.font = `${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
@@ -777,9 +794,11 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
 
     // Draw background, border, and padding for the text
     const textPadding = 8;
-    const textMetrics = ctx.measureText(shape.text);
+    const textMetrics = ctx.measureText(textToDraw);
+    // Use a more accurate height measurement.
+    const textHeight = textMetrics.actualBoundingBoxAscent + textMetrics.actualBoundingBoxDescent + textPadding * 2;
     const textWidth = textMetrics.width + textPadding * 2;
-    const textHeight = fontSize + textPadding * 2; // Approximate height
+
     const textRectX = centerX - textWidth / 2;
     const textRectY = centerY - textHeight / 2;
     
@@ -793,7 +812,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
     }
     
     // Draw border for text background
-    if(shape.textStrokeWidth > 0 && shape.textStrokeColor) {
+    if(shape.textStrokeWidth > 0 && shape.textStrokeColor && shape.textStrokeColor !== 'transparent') {
       ctx.strokeStyle = shape.textStrokeColor;
       ctx.lineWidth = shape.textStrokeWidth;
       setLineDash(ctx, shape.textStrokeStyle);
@@ -802,7 +821,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape) {
 
     // Draw the actual text on top
     ctx.fillStyle = textColor;
-    ctx.fillText(shape.text, centerX, centerY);
+    ctx.fillText(textToDraw, centerX, centerY);
   }
 
   ctx.restore(); // Restore the canvas state
@@ -914,7 +933,7 @@ function drawSelectionBox(ctx: CanvasRenderingContext2D, shape: Shape) {
     });
 
     // Also draw connector points when a shape is selected with the select tool.
-    drawConnectorPoints(ctx, shape);
+    // drawConnectorPoints(ctx, shape);
   }
 
   ctx.restore();
@@ -962,7 +981,7 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: shape.y + height };
             const p3 = { x: shape.x, y: shape.y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
@@ -1021,5 +1040,7 @@ function sign(p1: Point, p2: Point, p3: Point): number {
  * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    
 
     
