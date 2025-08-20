@@ -96,7 +96,6 @@ const DrawingCanvas = forwardRef<
     // Draw each shape.
     updatedShapes.forEach(shape => {
       // While editing text, don't draw the original text of the shape being edited.
-      // The text is being live-rendered from the textarea instead.
       const isEditingThisShape = textInput.visible && textInput.shapeId === shape.id;
       drawShape(ctx, shape, isEditingThisShape);
     });
@@ -709,6 +708,46 @@ function setLineDash(ctx: CanvasRenderingContext2D, style: 'solid' | 'dashed' | 
   }
 }
 
+
+/**
+ * Implements word wrapping for text on the canvas.
+ * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
+ * @param {string} text - The text to be wrapped.
+ * @param {number} maxWidth - The maximum width for a line of text.
+ * @returns {string[]} An array of strings, where each string is a line of wrapped text.
+ */
+function getWrappedText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let currentLine = '';
+
+    for (const word of words) {
+        // Handle newline characters explicitly
+        const subWords = word.split('\n');
+        for (let i = 0; i < subWords.length; i++) {
+            const subWord = subWords[i];
+            const testLine = currentLine + (currentLine ? ' ' : '') + subWord;
+            const metrics = ctx.measureText(testLine);
+            const testWidth = metrics.width;
+
+            if (testWidth > maxWidth && currentLine) {
+                lines.push(currentLine);
+                currentLine = subWord;
+            } else {
+                currentLine = testLine;
+            }
+            // If there was a newline, push the current line and reset
+            if (i < subWords.length - 1) {
+                lines.push(currentLine);
+                currentLine = '';
+            }
+        }
+    }
+    lines.push(currentLine);
+    return lines;
+}
+
+
 /**
  * The main rendering function for all shape types. It draws a single shape onto the canvas context.
  * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
@@ -802,29 +841,29 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
     const fontSize = 16;
     const fontFamily = 'sans-serif';
     const lineHeight = 1.4;
+    const textPadding = 10;
+    
     ctx.font = `${fontSize}px ${fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
-    let centerX, centerY;
+    let centerX, centerY, maxWidth;
     
-    // Calculate the center point for the text.
     if ((shape.type === 'arrow' || shape.type === 'line') && shape.points) {
       centerX = (shape.points[0].x + shape.points[1].x) / 2;
       centerY = (shape.points[0].y + shape.points[1].y) / 2;
+      maxWidth = 150; // Default max width for line/arrow text
     } else if (shape.type === 'text') {
       centerX = shape.x;
       centerY = shape.y;
+      maxWidth = 150; // Default max width for standalone text
     } else {
       centerX = shape.x + shape.width / 2;
       centerY = shape.y + shape.height / 2;
+      maxWidth = shape.width - (textPadding * 2); // Text should fit inside the shape
     }
 
-    // Draw background, border, and padding for the text
-    const textPadding = 10;
-    
-    // Measure multiline text
-    const lines = textToDraw.split('\n');
+    const lines = getWrappedText(ctx, textToDraw, maxWidth);
     let textWidth = 0;
     lines.forEach(line => {
       const metrics = ctx.measureText(line || " ");
@@ -1086,3 +1125,4 @@ const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
     
 
     
+
