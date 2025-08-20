@@ -58,9 +58,10 @@ const DrawingCanvas = forwardRef<
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
-  // Select the entire text when visible
+      // Select the entire text when visible
+      textInputRef.current.select();
       onTextEditStart();
-    } else {
+    } else if (!textInput.visible) {
       onTextEditEnd();
     }
   }, [textInput.visible, onTextEditStart, onTextEditEnd]);
@@ -466,13 +467,15 @@ const DrawingCanvas = forwardRef<
     const { shapeId } = textInput;
     const newText = e.target.value;
 
+    // Update the shape's text in the main state
     onShapesChange(prev => prev.map(s => {
       if (s.id === shapeId) {
         return { ...s, text: newText };
       }
       return s;
     }));
-
+    
+    // Update the local state of the text input
     setTextInput({ ...textInput, value: newText });
   };
   
@@ -483,13 +486,8 @@ const DrawingCanvas = forwardRef<
   const finalizeText = () => {
     if (!textInput.visible) return;
 
-    onShapesChange(prev => prev.map(s => {
-      if (s.id === textInput.shapeId) {
-        return { ...s, text: textInput.value };
-      }
-      return s;
-    }));
-    
+    // The text is already updated in the main state by handleTextChange.
+    // This just hides the input.
     setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
   };
   
@@ -622,11 +620,23 @@ const DrawingCanvas = forwardRef<
         if(!ctx) return null;
 
         const fontSize = 16;
-        ctx.font = `${fontSize}px sans-serif`;
-        const textPadding = 8;
-        const textMetrics = ctx.measureText(textInput.value || " ");
-        const textHeight = textMetrics.actualBoundingBoxAscent + textMetrics.actualBoundingBoxDescent + textPadding * 2;
-        const textWidth = textMetrics.width + textPadding * 2;
+        const fontFamily = 'sans-serif';
+        const lineHeight = 1.4;
+        ctx.font = `${fontSize}px ${fontFamily}`;
+        const textPadding = 10; // Increased padding
+        
+        // Measure each line for multiline text
+        const lines = textInput.value.split('\n');
+        let textWidth = 0;
+        lines.forEach(line => {
+          const metrics = ctx.measureText(line || " ");
+          if(metrics.width > textWidth) {
+            textWidth = metrics.width;
+          }
+        });
+
+        const textHeight = lines.length * fontSize * lineHeight + textPadding;
+        textWidth += textPadding * 2;
 
         return (
           <textarea
@@ -650,11 +660,11 @@ const DrawingCanvas = forwardRef<
               resize: 'none',
               overflow: 'hidden',
               textAlign: 'center',
-              fontFamily: 'sans-serif',
+              fontFamily: fontFamily,
               fontSize: `${fontSize}px`,
-              lineHeight: 1.2,
-              padding: `${textPadding}px`,
-              paddingTop: `${textPadding + 2}px` // Fine-tuning for vertical alignment
+              lineHeight: lineHeight,
+              padding: `${textPadding / 2}px ${textPadding}px`, // Vertical and horizontal padding
+              whiteSpace: 'pre', // Preserve whitespace for multiline
             }}
           />
         )
@@ -779,7 +789,9 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
   const textToDraw = isEditingText ? '' : shape.text;
   if (textToDraw) {
     const fontSize = 16;
-    ctx.font = `${fontSize}px sans-serif`;
+    const fontFamily = 'sans-serif';
+    const lineHeight = 1.4;
+    ctx.font = `${fontSize}px ${fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     
@@ -798,11 +810,20 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
     }
 
     // Draw background, border, and padding for the text
-    const textPadding = 8;
-    const textMetrics = ctx.measureText(textToDraw);
-    // Use a more accurate height measurement.
-    const textHeight = textMetrics.actualBoundingBoxAscent + textMetrics.actualBoundingBoxDescent + textPadding * 2;
-    const textWidth = textMetrics.width + textPadding * 2;
+    const textPadding = 10;
+    
+    // Measure multiline text
+    const lines = textToDraw.split('\n');
+    let textWidth = 0;
+    lines.forEach(line => {
+      const metrics = ctx.measureText(line || " ");
+      if(metrics.width > textWidth) {
+        textWidth = metrics.width;
+      }
+    });
+
+    const textHeight = lines.length * fontSize * lineHeight + textPadding;
+    textWidth += textPadding * 2;
 
     const textRectX = centerX - textWidth / 2;
     const textRectY = centerY - textHeight / 2;
@@ -826,7 +847,11 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
 
     // Draw the actual text on top
     ctx.fillStyle = textColor;
-    ctx.fillText(textToDraw, centerX, centerY);
+    lines.forEach((line, index) => {
+        // Adjust Y for multiline text, centering the whole block
+        const yPos = centerY + (index - (lines.length - 1) / 2) * fontSize * lineHeight;
+        ctx.fillText(line, centerX, yPos);
+    });
   }
 
   ctx.restore(); // Restore the canvas state
@@ -986,8 +1011,8 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
-            const p3 = { x: shape.x, y: shape.y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: y + shape.height };
+            const p3 = { x: shape.x, y: y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
         case 'arrow':
@@ -1045,9 +1070,5 @@ function sign(p1: Point, p2: Point, p3: Point): number {
  * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
-
-    
-
-    
 
     
