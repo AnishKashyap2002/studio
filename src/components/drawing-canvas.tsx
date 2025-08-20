@@ -99,7 +99,7 @@ const DrawingCanvas = forwardRef<
       // While editing text, don't draw the original text of the shape being edited.
       // The text is being live-rendered from the textarea instead.
       const isEditingThisShape = textInput.visible && textInput.shapeId === shape.id;
-      drawShape(ctx, shape, isEditingThisShape ? textInput.value : undefined);
+      drawShape(ctx, shape, isEditingThisShape);
     });
 
     // If the arrow tool is active, draw connector points on all valid shapes.
@@ -466,8 +466,13 @@ const DrawingCanvas = forwardRef<
     const { shapeId } = textInput;
     const newText = e.target.value;
 
-    // The textInput state is updated, which triggers a re-render of the canvas.
-    // In the useLayoutEffect, the new text value is drawn.
+    onShapesChange(prev => prev.map(s => {
+      if (s.id === shapeId) {
+        return { ...s, text: newText };
+      }
+      return s;
+    }));
+
     setTextInput({ ...textInput, value: newText });
   };
   
@@ -607,20 +612,21 @@ const DrawingCanvas = forwardRef<
         className="bg-card rounded-lg shadow-inner w-full h-full"
         style={{ cursor: tool === 'eraser' ? 'cell' : tool === 'select' ? 'default' : 'crosshair' }}
       />
-      {/* 
-        This is a hidden textarea used for in-place text editing.
-        It is positioned over the shape being edited and is made completely transparent.
-        It captures all keyboard input, while the `useLayoutEffect` hook live-renders
-        the text onto the canvas, giving the illusion of direct editing.
-      */}
       {textInput.visible && (() => {
         const editingShape = shapes.find(s => s.id === textInput.shapeId);
         if (!editingShape) return null;
 
-        const fontSize = 16; // Should match the font size used in drawShape
-        // A rough approximation of the editing area size.
-        const width = editingShape.width || ctx.measureText(textInput.value).width + 40;
-        const height = editingShape.height || fontSize * 2;
+        // Use a dummy canvas context to measure the text without drawing it.
+        const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
+        const ctx = canvas?.getContext("2d");
+        if(!ctx) return null;
+
+        const fontSize = 16;
+        ctx.font = `${fontSize}px sans-serif`;
+        const textPadding = 8;
+        const textMetrics = ctx.measureText(textInput.value || " ");
+        const textHeight = textMetrics.actualBoundingBoxAscent + textMetrics.actualBoundingBoxDescent + textPadding * 2;
+        const textWidth = textMetrics.width + textPadding * 2;
 
         return (
           <textarea
@@ -634,21 +640,21 @@ const DrawingCanvas = forwardRef<
               left: textInput.x,
               top: textInput.y,
               transform: 'translate(-50%, -50%)',
-              width: `${width}px`,
-              height: `${height}px`,
+              width: `${textWidth}px`,
+              height: `${textHeight}px`,
               zIndex: 100,
-              // Make the textarea invisible
-              background: 'transparent',
-              color: 'transparent',
-              border: 'none',
+              background: editingShape.textFillColor,
+              color: editingShape.textColor,
+              border: `${editingShape.textStrokeWidth}px ${editingShape.textStrokeStyle} ${editingShape.textStrokeColor}`,
               outline: 'none',
               resize: 'none',
               overflow: 'hidden',
-              // Keep text alignment for proper cursor behavior
               textAlign: 'center',
               fontFamily: 'sans-serif',
               fontSize: `${fontSize}px`,
               lineHeight: 1.2,
+              padding: `${textPadding}px`,
+              paddingTop: `${textPadding + 2}px` // Fine-tuning for vertical alignment
             }}
           />
         )
@@ -686,10 +692,10 @@ function setLineDash(ctx: CanvasRenderingContext2D, style: 'solid' | 'dashed' | 
  * The main rendering function for all shape types. It draws a single shape onto the canvas context.
  * @param {CanvasRenderingContext2D} ctx - The canvas rendering context.
  * @param {Shape} shape - The shape object to draw.
- * @param {string} [overrideText] - Optional text to render instead of the shape's own text.
- *                                  Used for live-rendering text during editing.
+ * @param {boolean} [isEditingText=false] - Whether the text on this shape is currently being edited.
+ *                                           If true, the text is not drawn, as the textarea handles it.
  */
-function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, overrideText?: string) {
+function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: boolean = false) {
   ctx.save(); // Save the current canvas state
   ctx.strokeStyle = shape.strokeColor;
   ctx.fillStyle = shape.fillColor;
@@ -769,9 +775,8 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, overrideText?: s
     }
   }
 
-  // Draw text on any shape that has it.
-  // Use overrideText if provided (for live editing).
-  const textToDraw = overrideText !== undefined ? overrideText : shape.text;
+  // Don't draw the text on the canvas if it's currently being edited in the textarea.
+  const textToDraw = isEditingText ? '' : shape.text;
   if (textToDraw) {
     const fontSize = 16;
     ctx.font = `${fontSize}px sans-serif`;
@@ -981,7 +986,7 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: shape.y + height };
+            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
             const p3 = { x: shape.x, y: shape.y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
@@ -1040,6 +1045,8 @@ function sign(p1: Point, p2: Point, p3: Point): number {
  * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    
 
     
 
