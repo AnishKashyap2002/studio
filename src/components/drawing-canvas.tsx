@@ -613,60 +613,73 @@ const DrawingCanvas = forwardRef<
       {textInput.visible && (() => {
         const editingShape = shapes.find(s => s.id === textInput.shapeId);
         if (!editingShape) return null;
-
-        // Use a dummy canvas context to measure the text without drawing it.
-        const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
-        const ctx = canvas?.getContext("2d");
-        if(!ctx) return null;
-
+        
         const fontSize = 16;
         const fontFamily = 'sans-serif';
         const lineHeight = 1.4;
-        ctx.font = `${fontSize}px ${fontFamily}`;
-        const textPadding = 10; // Increased padding
-        
-        // Measure each line for multiline text
-        const lines = textInput.value.split('\n');
-        let textWidth = 0;
-        lines.forEach(line => {
-          const metrics = ctx.measureText(line || " ");
-          if(metrics.width > textWidth) {
-            textWidth = metrics.width;
-          }
-        });
 
-        const textHeight = lines.length * fontSize * lineHeight + textPadding;
-        textWidth += textPadding * 2;
+        // Common styles for both the textarea and the sizer div
+        const textStyles: React.CSSProperties = {
+            fontSize: `${fontSize}px`,
+            fontFamily: fontFamily,
+            lineHeight: lineHeight,
+            textAlign: 'center',
+            whiteSpace: 'pre-wrap', // Allow wrapping
+            wordBreak: 'break-word',
+        };
 
         return (
-          <textarea
-            ref={textInputRef}
-            value={textInput.value}
-            onChange={handleTextChange}
-            onBlur={finalizeText}
-            onKeyDown={handleTextKeyDown}
-            style={{
-              position: 'absolute',
-              left: textInput.x,
-              top: textInput.y,
-              transform: 'translate(-50%, -50%)',
-              width: `${textWidth}px`,
-              height: `${textHeight}px`,
-              zIndex: 100,
-              background: editingShape.textFillColor,
-              color: editingShape.textColor,
-              border: `${editingShape.textStrokeWidth}px ${editingShape.textStrokeStyle} ${editingShape.textStrokeColor}`,
-              outline: 'none',
-              resize: 'none',
-              overflow: 'hidden',
-              textAlign: 'center',
-              fontFamily: fontFamily,
-              fontSize: `${fontSize}px`,
-              lineHeight: lineHeight,
-              padding: `${textPadding / 2}px ${textPadding}px`, // Vertical and horizontal padding
-              whiteSpace: 'pre', // Preserve whitespace for multiline
-            }}
-          />
+            <div
+                style={{
+                    position: 'absolute',
+                    left: textInput.x,
+                    top: textInput.y,
+                    transform: 'translate(-50%, -50%)',
+                    zIndex: 100,
+                }}
+            >
+                {/* This hidden div is used to automatically calculate the correct width/height */}
+                <div style={{...textStyles,
+                            minHeight: `${fontSize * lineHeight}px`,
+                            padding: '10px',
+                            visibility: 'hidden',
+                            position: 'absolute',
+                            // Ensure it does not affect layout
+                            top: -9999,
+                            left: -9999,
+                            }}
+                >
+                     {/* Add a non-breaking space to prevent the div from collapsing when empty */}
+                    {textInput.value + ' '}
+                </div>
+
+                <textarea
+                    ref={textInputRef}
+                    value={textInput.value}
+                    onChange={handleTextChange}
+                    onBlur={finalizeText}
+                    onKeyDown={handleTextKeyDown}
+                    style={{
+                        ...textStyles,
+                        background: editingShape.textFillColor,
+                        color: editingShape.textColor,
+                        border: `${editingShape.textStrokeWidth}px ${editingShape.textStrokeStyle} ${editingShape.textStrokeColor}`,
+                        outline: 'none',
+                        resize: 'none',
+                        overflow: 'hidden',
+                        padding: '10px',
+                        minWidth: '30px', // Prevent it from becoming too small
+                        borderRadius: '4px',
+                    }}
+                    // This auto-resizes the textarea based on its content
+                    rows={1}
+                    onInput={(e) => {
+                        const target = e.target as HTMLTextAreaElement;
+                        target.style.height = "auto";
+                        target.style.height = (target.scrollHeight) + "px";
+                    }}
+                />
+            </div>
         )
       })()}
     </div>
@@ -849,7 +862,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
     ctx.fillStyle = textColor;
     lines.forEach((line, index) => {
         // Adjust Y for multiline text, centering the whole block
-        const yPos = centerY + (index - (lines.length - 1) / 2) * fontSize * lineHeight;
+        const yPos = centerY + (index - (lines.length - 1) / 2) * (fontSize * (lineHeight / 1.5));
         ctx.fillText(line, centerX, yPos);
     });
   }
@@ -1011,8 +1024,8 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: y + shape.height };
-            const p3 = { x: shape.x, y: y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
+            const p3 = { x: shape.x, y: shape.y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
         case 'arrow':
@@ -1070,5 +1083,7 @@ function sign(p1: Point, p2: Point, p3: Point): number {
  * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    
 
     
