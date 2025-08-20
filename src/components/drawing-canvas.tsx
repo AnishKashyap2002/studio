@@ -58,8 +58,6 @@ const DrawingCanvas = forwardRef<
   useEffect(() => {
     if (textInput.visible && textInputRef.current) {
       textInputRef.current.focus();
-      // Select the entire text when visible
-      textInputRef.current.select();
       onTextEditStart();
     } else if (!textInput.visible) {
       onTextEditEnd();
@@ -835,11 +833,12 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
       }
     });
 
-    const textHeight = lines.length * fontSize * lineHeight + textPadding;
-    textWidth += textPadding * 2;
+    const textHeight = lines.length * fontSize * lineHeight;
+    const paddedWidth = textWidth + textPadding * 2;
+    const paddedHeight = textHeight + textPadding * 2 - (lines.length > 1 ? (fontSize * (lineHeight-1)) : 0);
 
-    const textRectX = centerX - textWidth / 2;
-    const textRectY = centerY - textHeight / 2;
+    const textRectX = centerX - paddedWidth / 2;
+    const textRectY = centerY - paddedHeight / 2;
     
     const textFill = shape.textFillColor || (shape.type === 'text' ? shape.fillColor : 'transparent');
     const textColor = shape.textColor || shape.strokeColor;
@@ -847,7 +846,7 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
     // Draw background
     if(textFill && textFill !== 'transparent') {
       ctx.fillStyle = textFill;
-      ctx.fillRect(textRectX, textRectY, textWidth, textHeight);
+      ctx.fillRect(textRectX, textRectY, paddedWidth, paddedHeight);
     }
     
     // Draw border for text background
@@ -855,14 +854,14 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: Shape, isEditingText: b
       ctx.strokeStyle = shape.textStrokeColor;
       ctx.lineWidth = shape.textStrokeWidth;
       setLineDash(ctx, shape.textStrokeStyle);
-      ctx.strokeRect(textRectX, textRectY, textWidth, textHeight);
+      ctx.strokeRect(textRectX, textRectY, paddedWidth, paddedHeight);
     }
 
     // Draw the actual text on top
     ctx.fillStyle = textColor;
     lines.forEach((line, index) => {
         // Adjust Y for multiline text, centering the whole block
-        const yPos = centerY + (index - (lines.length - 1) / 2) * (fontSize * (lineHeight / 1.5));
+        const yPos = centerY + (index - (lines.length - 1) / 2) * (fontSize * lineHeight);
         ctx.fillText(line, centerX, yPos);
     });
   }
