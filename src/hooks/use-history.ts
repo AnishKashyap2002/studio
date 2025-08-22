@@ -11,6 +11,7 @@ import { useState, useCallback } from 'react';
 export const useHistory = <T>(initialState: T) => {
   const [index, setIndex] = useState(0);
   const [history, setHistory] = useState([initialState]);
+  const [timestamps, setTimestamps] = useState([Date.now()]);
 
   /**
    * Sets a new state and adds it to the history.
@@ -24,9 +25,14 @@ export const useHistory = <T>(initialState: T) => {
       const newHistory = history.slice(0, index + 1);
       newHistory.push(newState);
       setHistory(newHistory);
+
+      const newTimestamps = timestamps.slice(0, index + 1);
+      newTimestamps.push(Date.now());
+      setTimestamps(newTimestamps);
+      
       setIndex(newHistory.length - 1);
     },
-    [index, history]
+    [index, history, timestamps]
   );
 
   /**
@@ -55,5 +61,8 @@ export const useHistory = <T>(initialState: T) => {
     canUndo: index > 0,
     canRedo: index < history.length - 1,
     history,
+    lastChangeTimestamp: timestamps[index]
   };
 };
+
+    

@@ -30,8 +30,9 @@ const identifiedShapes: IdentifiedShape[] = [
  */
 export default function Home() {
   // State management with undo/redo capabilities
-  const { state: shapes, setState: setShapes, undo, redo, canUndo, canRedo } = useHistory<Shape[]>([]);
-  const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
+  const { state: shapes, setState: setShapes, undo: undoShapes, redo: redoShapes, canUndo: canUndoShapes, canRedo: canRedoShapes, lastChangeTimestamp: shapesLastChange } = useHistory<Shape[]>([]);
+  const { state: selectedShapeId, setState: setSelectedShapeId, undo: undoSelection, redo: redoSelection, canUndo: canUndoSelection, canRedo: canRedoSelection, lastChangeTimestamp: selectionLastChange } = useHistory<string | null>(null);
+
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
   const [isTextEditing, setIsTextEditing] = useState(false);
@@ -51,6 +52,26 @@ export default function Home() {
   
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { toast } = useToast();
+
+  const undo = () => {
+    if (shapesLastChange > selectionLastChange) {
+      undoShapes();
+    } else {
+      undoSelection();
+    }
+  }
+
+  const redo = () => {
+    if (shapesLastChange > selectionLastChange) {
+      redoShapes();
+    } else {
+      redoSelection();
+    }
+  }
+
+  const canUndo = canUndoShapes || canUndoSelection;
+  const canRedo = canRedoShapes || canRedoSelection;
+
 
   /**
    * Keyboard shortcuts for undo and redo.
@@ -90,7 +111,7 @@ export default function Home() {
 
     // If a shape is currently selected, apply the changes to it as well.
     if (selectedShapeId) {
-      setShapes(prevShapes =>
+      handleShapesChange(prevShapes =>
         prevShapes.map(shape =>
           shape.id === selectedShapeId ? { ...shape, ...newSettings } : shape
         )
@@ -251,7 +272,7 @@ export default function Home() {
        };
         
         // Update the state
-        setShapes(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));
+        handleShapesChange(prevShapes => prevShapes.map(s => s.id === shapeId ? newShape : s));
         setSelectedShapeId(shapeId); // Keep the new shape selected
         toast({ title: 'Shape Refined!', description: `Your drawing is now a beautiful ${prediction}.` });
       } else {
@@ -320,3 +341,5 @@ export default function Home() {
     </TooltipProvider>
   );
 }
+
+    
