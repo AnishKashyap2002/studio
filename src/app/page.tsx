@@ -1,13 +1,14 @@
 
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useRef, useCallback, useEffect, useState } from 'react';
 import type { Shape, Tool, DrawingSettings, ShapeType, IdentifiedShape } from '@/lib/types';
 import { Toolbar } from '@/components/toolbar';
 import { DrawingCanvas } from '@/components/drawing-canvas';
 import { predictShape } from '@/lib/tensorflow';
 import { useToast } from '@/hooks/use-toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useHistory } from '@/hooks/use-history';
 
 /**
  * An array of shape names that the AI model can identify.
@@ -28,8 +29,8 @@ const identifiedShapes: IdentifiedShape[] = [
  * and orchestrates interactions between the toolbar and the drawing canvas.
  */
 export default function Home() {
-  // State management
-  const [shapes, setShapes] = useState<Shape[]>([]);
+  // State management with undo/redo capabilities
+  const { state: shapes, setState: setShapes, undo, redo, canUndo, canRedo } = useHistory<Shape[]>([]);
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
@@ -52,12 +53,31 @@ export default function Home() {
   const { toast } = useToast();
 
   /**
+   * Keyboard shortcuts for undo and redo.
+   */
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo]);
+
+
+  /**
    * A memoized callback for updating the shapes array.
    * This is passed down to the canvas to prevent unnecessary re-renders.
    */
   const handleShapesChange = useCallback((newShapes: Shape[] | ((prev: Shape[]) => Shape[])) => {
     setShapes(newShapes);
-  }, []);
+  }, [setShapes]);
 
   /**
    * Updates the global drawing settings or the properties of the selected shape.
@@ -274,6 +294,10 @@ export default function Home() {
             onClear={clearCanvas}
             selectedShape={shapes.find(s => s.id === selectedShapeId) || null}
             isTextEditing={isTextEditing}
+            onUndo={undo}
+            onRedo={redo}
+            canUndo={canUndo}
+            canRedo={canRedo}
           />
           <div className="flex-1 flex items-center justify-center p-4 bg-background">
             <DrawingCanvas
@@ -296,5 +320,3 @@ export default function Home() {
     </TooltipProvider>
   );
 }
-
-    

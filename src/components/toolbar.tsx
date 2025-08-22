@@ -20,6 +20,8 @@ import {
   ArrowRight,
   Type,
   Wand2,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import type { ChangeEvent } from 'react';
 import type { Tool, DrawingSettings, Shape } from '@/lib/types';
@@ -53,6 +55,10 @@ interface ToolbarProps {
   onClear: () => void; // Callback to clear the canvas.
   selectedShape: Shape | null; // The currently selected shape, if any.
   isTextEditing: boolean; // Whether text is currently being edited.
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 /**
@@ -70,6 +76,10 @@ export function Toolbar({
   onClear,
   selectedShape,
   isTextEditing,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
 }: ToolbarProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -247,6 +257,12 @@ export function Toolbar({
       <div className="mt-auto">
         <Separator />
         <div className="grid grid-cols-2 gap-2 p-2 pt-4">
+          <ToolbarButton tooltip="Undo (Ctrl+Z)" onClick={onUndo} disabled={!canUndo}>
+            <Undo2 className="w-5 h-5" />
+          </ToolbarButton>
+          <ToolbarButton tooltip="Redo (Ctrl+Shift+Z)" onClick={onRedo} disabled={!canRedo}>
+            <Redo2 className="w-5 h-5" />
+          </ToolbarButton>
           <ToolbarButton tooltip="Save" onClick={onSave}>
             <Save className="w-5 h-5" />
           </ToolbarButton>
