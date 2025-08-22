@@ -43,7 +43,7 @@ const DrawingCanvas = forwardRef<
   }
 >(({ tool, shapes, onShapesChange, selectedShapeId, onSelectShape, isDrawing, onSetIsDrawing, settings, onRefineShape, onTextEditStart, onTextEditEnd }, ref) => {
   // State for the text input box when editing text on a shape.
-  const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
+  const [textInput, setTextInput] = useState({ visible: false, x: 0, y: 0, value: '', shapeId: '', width: 0, height: 0 });
   const textInputRef = useRef<HTMLTextAreaElement>(null);
 
   // A ref to hold the current interaction state, avoiding re-renders on state change.
@@ -63,7 +63,7 @@ const DrawingCanvas = forwardRef<
     } else if (!textInput.visible) {
       onTextEditEnd();
     }
-  }, [textInput.visible]);
+  }, [textInput.visible, onTextEditStart, onTextEditEnd]);
 
 
   
@@ -153,12 +153,22 @@ const DrawingCanvas = forwardRef<
         y = shape.y + shape.height / 2;
     }
     
+    const canvas = (ref as React.RefObject<HTMLCanvasElement>).current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Pre-calculate the dimensions for the textarea
+    const { paddedWidth, paddedHeight } = measureText(ctx, shape);
+
     setTextInput({
         visible: true,
         x: x,
         y: y,
         value: shape.text || initialText,
         shapeId: shape.id,
+        width: paddedWidth,
+        height: paddedHeight,
     });
     
   }
@@ -504,7 +514,7 @@ const DrawingCanvas = forwardRef<
 
     // The text is already updated in the main state by handleTextChange.
     // This just hides the input.
-    setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '' });
+    setTextInput({ visible: false, x: 0, y: 0, value: '', shapeId: '', width: 0, height: 0 });
   };
   
   /**
@@ -679,6 +689,8 @@ const DrawingCanvas = forwardRef<
                     onKeyDown={handleTextKeyDown}
                     style={{
                         ...textStyles,
+                        width: textInput.width,
+                        height: textInput.height,
                         background: editingShape.textFillColor,
                         color: editingShape.textColor,
                         border: `${editingShape.textStrokeWidth}px ${editingShape.textStrokeStyle} ${editingShape.textStrokeColor}`,
@@ -1127,7 +1139,7 @@ function isPointInShape(p: Point, shape: Shape): boolean {
         case 'triangle':
             // Use barycentric coordinates to check if the point is inside the triangle.
             const p1 = { x: shape.x + shape.width / 2, y: shape.y };
-            const p2 = { x: shape.x + shape.width, y: y + shape.height };
+            const p2 = { x: shape.x + shape.width, y: shape.y + shape.height };
             const p3 = { x: shape.x, y: shape.y + shape.height };
             return isPointInTriangle(p, p1, p2, p3);
         case 'line':
@@ -1186,5 +1198,7 @@ function sign(p1: Point, p2: Point, p3: Point): number {
  * @returns {boolean} True if points are equal.
  */
 const pointsAreEqual = (p1: Point, p2: Point) => p1.x === p2.x && p1.y === p2.y;
+
+    
 
     
