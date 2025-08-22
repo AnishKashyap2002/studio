@@ -39,26 +39,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useDrawing } from "@/context/drawing-context";
 
 
 /**
  * Props for the Toolbar component.
  */
 interface ToolbarProps {
-  tool: Tool; // The currently active tool.
-  onToolChange: (tool: Tool) => void; // Callback to change the active tool.
-  settings: DrawingSettings; // The current global drawing settings.
-  onSettingsChange: (settings: Partial<DrawingSettings>) => void; // Callback to update drawing settings.
   onExport: () => void; // Callback to export the canvas as a PNG.
   onSave: () => void; // Callback to save the drawing as a JSON file.
   onLoad: (e: ChangeEvent<HTMLInputElement>) => void; // Callback to load a drawing from a JSON file.
   onClear: () => void; // Callback to clear the canvas.
   selectedShape: Shape | null; // The currently selected shape, if any.
-  isTextEditing: boolean; // Whether text is currently being edited.
-  onUndo: () => void;
-  onRedo: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
 }
 
 /**
@@ -66,22 +58,24 @@ interface ToolbarProps {
  * It contains tool selection, styling options, and file operations.
  */
 export function Toolbar({
-  tool,
-  onToolChange,
-  settings,
-  onSettingsChange,
   onExport,
   onSave,
   onLoad,
   onClear,
   selectedShape,
-  isTextEditing,
-  onUndo,
-  onRedo,
-  canUndo,
-  canRedo,
 }: ToolbarProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const { 
+    tool, 
+    onToolChange, 
+    settings, 
+    onSettingsChange,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    isTextEditing,
+   } = useDrawing();
 
   // Programmatically triggers the hidden file input element.
   const handleLoadClick = () => {
@@ -91,7 +85,7 @@ export function Toolbar({
   // Determines the current settings to display.
   // If a shape is selected, its properties are shown. 
   // Otherwise, the global settings are shown.
-  const currentSettings: DrawingSettings = selectedShape ? {
+  const currentSettings = selectedShape ? {
     strokeColor: selectedShape.strokeColor,
     fillColor: selectedShape.fillColor,
     strokeWidth: selectedShape.strokeWidth,
@@ -162,6 +156,7 @@ export function Toolbar({
           <ColorPicker
             color={currentSettings.strokeColor}
             onChange={(color) => onSettingsChange({ strokeColor: color })}
+            disabled={isTextEditing}
           />
         </div>
         <div className="flex items-center justify-between">
@@ -169,6 +164,7 @@ export function Toolbar({
           <ColorPicker
             color={currentSettings.fillColor}
             onChange={(color) => onSettingsChange({ fillColor: color })}
+            disabled={isTextEditing}
           />
         </div>
         <div>
@@ -181,13 +177,14 @@ export function Toolbar({
               step={1}
               value={[currentSettings.strokeWidth]}
               onValueChange={(value) => onSettingsChange({ strokeWidth: value[0] })}
+              disabled={isTextEditing}
             />
             <span className="text-sm font-mono w-8 text-center">{currentSettings.strokeWidth}</span>
           </div>
         </div>
          <div>
           <Label htmlFor="stroke-style" className="text-sm">Shape Border Style</Label>
-          <Select value={currentSettings.strokeStyle} onValueChange={(value: 'solid' | 'dashed' | 'dotted') => onSettingsChange({ strokeStyle: value })}>
+          <Select value={currentSettings.strokeStyle} onValueChange={(value: 'solid' | 'dashed' | 'dotted') => onSettingsChange({ strokeStyle: value })} disabled={isTextEditing}>
             <SelectTrigger className="w-full mt-1 h-9">
               <SelectValue placeholder="Style" />
             </SelectTrigger>
@@ -257,10 +254,10 @@ export function Toolbar({
       <div className="mt-auto">
         <Separator />
         <div className="grid grid-cols-2 gap-2 p-2 pt-4">
-          <ToolbarButton tooltip="Undo (Ctrl+Z)" onClick={onUndo} disabled={!canUndo}>
+          <ToolbarButton tooltip="Undo (Ctrl+Z)" onClick={undo} disabled={!canUndo}>
             <Undo2 className="w-5 h-5" />
           </ToolbarButton>
-          <ToolbarButton tooltip="Redo (Ctrl+Shift+Z)" onClick={onRedo} disabled={!canRedo}>
+          <ToolbarButton tooltip="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!canRedo}>
             <Redo2 className="w-5 h-5" />
           </ToolbarButton>
           <ToolbarButton tooltip="Save" onClick={onSave}>
@@ -311,7 +308,7 @@ function ToolbarButton({ tooltip, isActive, children, ...props }: any) {
  * @param {string} props.color - The currently selected color.
  * @param {(color: string) => void} props.onChange - Callback when a new color is selected.
  */
-function ColorPicker({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+function ColorPicker({ color, onChange, disabled }: { color: string; onChange: (color: string) => void, disabled?: boolean }) {
   // Predefined color palette
   const colors = [
     '#000000', 'transparent', '#FF3B30', '#FF9500', '#FFCC00', '#4CD964', '#5AC8FA', '#007AFF', '#5856D6',
@@ -320,7 +317,7 @@ function ColorPicker({ color, onChange }: { color: string; onChange: (color: str
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="icon" className="w-8 h-8">
+        <Button variant="outline" size="icon" className="w-8 h-8" disabled={disabled}>
           {/* The color swatch preview */}
           <div className="w-5 h-5 rounded-full border" style={{ backgroundColor: color === 'transparent' ? '#FFFFFF' : color, backgroundImage: color === 'transparent' ? `url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' stroke='%23D1D5DB' stroke-width='1' stroke-dasharray='2%2c 2' stroke-linecap='square'/%3e%3c/svg%3e")` : 'none' }} />
         </Button>
