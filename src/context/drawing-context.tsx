@@ -49,14 +49,20 @@ interface DrawingContextType {
 
 const DrawingContext = createContext<DrawingContextType | undefined>(undefined);
 
+/**
+ * This is the main hook that encapsulates all the drawing state and logic.
+ * It uses the useHistory hook to manage undo/redo for both shapes and selections.
+ */
 export const useDrawingState = (): DrawingContextType => {
+  // === HISTORY STATE MANAGEMENT ===
+  // We use the useHistory hook twice: once for the shapes array, and once for the selected shape ID.
   const { state: shapes, setState: setShapes, undo: undoShapes, redo: redoShapes, canUndo: canUndoShapes, canRedo: canRedoShapes, lastChangeTimestamp: shapesLastChange } = useHistory<Shape[]>([]);
   const { state: selectedShapeId, setState: setSelectedShapeId, undo: undoSelection, redo: redoSelection, canUndo: canUndoSelection, canRedo: canRedoSelection, lastChangeTimestamp: selectionLastChange } = useHistory<string | null>(null);
 
+  // === OTHER UI STATE ===
   const [tool, setTool] = useState<Tool>('select');
   const [isDrawing, setIsDrawing] = useState(false);
   const [isTextEditing, setIsTextEditing] = useState(false);
-
   const [settings, setSettings] = useState<DrawingSettings>({
     strokeColor: '#000000',
     fillColor: 'transparent',
@@ -71,17 +77,19 @@ export const useDrawingState = (): DrawingContextType => {
   
   const { toast } = useToast();
 
+  // === INTELLIGENT UNDO/REDO LOGIC ===
+  // This is the core of the intelligent undo system. It checks which action 
+  // (shape change or selection change) was performed last and undoes that specific action.
   const undo = useCallback(() => {
     if (shapesLastChange > selectionLastChange) {
-      undoShapes();
+      if (canUndoShapes) undoShapes();
     } else {
-      undoSelection();
+      if (canUndoSelection) undoSelection();
     }
-  }, [shapesLastChange, selectionLastChange, undoShapes, undoSelection]);
+  }, [shapesLastChange, selectionLastChange, undoShapes, undoSelection, canUndoShapes, canUndoSelection]);
 
   const redo = useCallback(() => {
-    // This logic might need refinement. If a selection happens, then a shape change, 
-    // redoing the selection might not be the desired outcome. For now, it mirrors undo.
+    // The redo logic mirrors the undo logic, redoing the most recent action type.
     if (shapesLastChange > selectionLastChange) {
         if (canRedoShapes) redoShapes();
         else if(canRedoSelection) redoSelection();
@@ -94,10 +102,13 @@ export const useDrawingState = (): DrawingContextType => {
   const canUndo = canUndoShapes || canUndoSelection;
   const canRedo = canRedoShapes || canRedoSelection;
 
+  // === KEYBOARD SHORTCUTS FOR UNDO/REDO ===
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      // Check for Ctrl+Z or Cmd+Z
       if ((event.metaKey || event.ctrlKey) && event.key === 'z') {
         event.preventDefault();
+        // Check for Shift key for redo
         if (event.shiftKey) {
           redo();
         } else {
@@ -109,6 +120,8 @@ export const useDrawingState = (): DrawingContextType => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [undo, redo]);
 
+
+  // === STATE UPDATE FUNCTIONS ===
   const onShapesChange = useCallback((newShapes: Shape[] | ((prev: Shape[]) => Shape[])) => {
     setShapes(newShapes);
   }, [setShapes]);
@@ -190,6 +203,7 @@ export const useDrawingState = (): DrawingContextType => {
     }
   };
 
+  // Return the public API for the drawing context
   return {
     tool,
     shapes,
@@ -214,6 +228,9 @@ export const useDrawingState = (): DrawingContextType => {
   };
 };
 
+/**
+ * This is the provider component that wraps the part of the app that needs access to the drawing state.
+ */
 export const DrawingProvider = ({ children }: { children: ReactNode }) => {
   const state = useDrawingState();
   return (
@@ -223,6 +240,9 @@ export const DrawingProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
+/**
+* This is the consumer hook that components use to access the drawing state and actions.
+*/
 export const useDrawing = (): DrawingContextType => {
   const context = useContext(DrawingContext);
   if (context === undefined) {
